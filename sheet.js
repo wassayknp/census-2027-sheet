@@ -23,18 +23,27 @@ window.CENSUS_SHEET = (function () {
      numbered group, so pages read 1a, 1b … 2a, 2b … instead of squeezing. */
   const MAX_PERSONS = 4;
   const ENUM_BOX_H = 22.5;
-  const ENUM_BOX_SMALL_H = 11;
-  /* When the house-listing is already in the portal, only these four are left
-     on the sheet, as lines to write by hand. */
-  const LEFT_TO_WRITE = ["hloSerial", "censusHouseNo", "enumeratorName", "visitDate"];
 
+  /* Larger type than the first version, with less padding inside a row. The
+     renderer shrinks this by up to 20% only when a 4-person block would spill
+     past two pages. */
   const T = {
-    qSize: 2.35, qLine: 2.8,
-    hiSize: 1.95, hiLine: 2.15,
-    pSize: 2.4, pLine: 2.85,
-    padY: 0.95, rowPad: 1.25,
-    headH: 32.6, tableHeadH: 8.2, footerH: 9
+    qSize: 2.6, qLine: 2.95,
+    hiSize: 2.1, hiLine: 2.35,
+    pSize: 2.6, pLine: 2.95,
+    padY: 0.6, rowPad: 0.55,
+    headH: 36.5, tableHeadH: 7.6, footerH: 8.6
   };
+
+  function scaleT(s) {
+    return {
+      qSize: T.qSize * s, qLine: T.qLine * s,
+      hiSize: T.hiSize * s, hiLine: T.hiLine * s,
+      pSize: T.pSize * s, pLine: T.pLine * s,
+      padY: T.padY * s, rowPad: T.rowPad * s,
+      headH: T.headH, tableHeadH: T.tableHeadH, footerH: T.footerH
+    };
+  }
 
   const mm = (v) => v * MM;
   const font = (size, weight, style) =>
@@ -66,13 +75,33 @@ window.CENSUS_SHEET = (function () {
     const parts = iso.split("-");
     return parts[2] + "-" + parts[1] + "-" + parts[0];
   };
+  /* A date of birth may be only a year, or a month and year. */
+  const fmtDob = (v) => {
+    if (!v) return "";
+    const p = String(v).split("-").filter(Boolean);
+    if (p.length === 3) return p[2] + "-" + p[1] + "-" + p[0];
+    if (p.length === 2) return p[1] + "-" + p[0];
+    return p[0] || "";
+  };
   const maskId = (v) => {
     const t = String(v || "").trim();
     if (!t) return "";
     return t.length <= 4 ? t : "XXXX " + t.slice(-4);
   };
 
+  const DIGITAL_LABEL = { digitalComputer: "Computer", digitalMobile: "Mobile", digitalInternet: "Internet" };
+
   /* ---------- answers, one string per question ---------- */
+  function parentAnswer(p, k) {
+    const bits = [
+      p[k + "Name"],
+      p[k + "Dob"] ? "b. " + p[k + "Dob"] : "",
+      [p[k + "BirthState"], p[k + "BirthDistrict"], p[k + "BirthTown"]].filter(Boolean).join(", ")
+    ].filter(Boolean).join(" · ");
+    if (!bits) return "";
+    return bits + (p[k + "FromFamily"] ? " (from this family)" : "");
+  }
+
   function answer(n, p, o) {
     const idv = (v) => (o.fullIds ? String(v || "") : maskId(v));
     const join = (arr, sep) => (Array.isArray(arr) ? arr.filter(Boolean).join(sep || "; ") : "");
@@ -81,7 +110,7 @@ window.CENSUS_SHEET = (function () {
       case 2: return p.relation || "";
       case 3: return p.sex || "";
       case 4: {
-        const d = fmtDate(p.dob);
+        const d = fmtDob(p.dob);
         const a = p.age ? p.age + " yrs" : "";
         return [d, a].filter(Boolean).join(" · ");
       }
@@ -92,17 +121,27 @@ window.CENSUS_SHEET = (function () {
       case 9: return p.religion === "Other religions and persuasions"
         ? (p.religionOther ? "Other: " + p.religionOther : p.religion) : (p.religion || "");
       case 10: return [p.casteCategory, p.caste].filter(Boolean).join(" · ");
-      case 11: return p.fatherName || "";
-      case 12: return p.motherName || "";
-      case 13: return [join(p.disabilities), p.disabilityOther].filter(Boolean).join("; ");
+      case 11: return parentAnswer(p, "father");
+      case 12: return parentAnswer(p, "mother");
+      case 13:
+        if (p.hasDisability === "No") return "No disability";
+        return [join(p.disabilities), p.disabilityOther].filter(Boolean).join("; ");
       case 14: {
         const mt = p.motherTongue === "Other language" ? (p.motherTongueOther || "Other") : (p.motherTongue || "");
         const others = join(p.otherLanguages, ", ");
         return [mt, others ? "also " + others : ""].filter(Boolean).join(" · ");
       }
-      case 15: return [p.literate, join(p.digitalLiteracy, ", ")].filter(Boolean).join(" · ");
+      case 15: {
+        const bits = [p.literate];
+        ["digitalComputer", "digitalMobile", "digitalInternet"].forEach((k) => {
+          if (p[k]) bits.push(DIGITAL_LABEL[k] + ": " + p[k]);
+        });
+        return bits.filter(Boolean).join(" · ");
+      }
       case 16: return p.attending || "";
-      case 17: return [p.education, p.stream].filter(Boolean).join(" · ");
+      case 17:
+        if (p.attending === "Never attended") return "";
+        return [p.education, p.stream].filter(Boolean).join(" · ");
       case 18: return p.worked || "";
       case 19: return p.activity || "";
       case 20: return p.occupation || "";
@@ -128,7 +167,11 @@ window.CENSUS_SHEET = (function () {
       case 31: return p.childrenSurviving !== "" && p.childrenSurviving != null ? String(p.childrenSurviving) : "";
       case 32: return p.childrenEverBorn !== "" && p.childrenEverBorn != null ? String(p.childrenEverBorn) : "";
       case 33: return p.childrenLastYear !== "" && p.childrenLastYear != null ? String(p.childrenLastYear) : "";
-      case 34: return p.covidPlace || "";
+      case 34: {
+        if (!p.covidLocation) return "";
+        if (p.covidLocation !== "Within India") return p.covidLocation;
+        return ["Within India", p.covidState, p.covidDistrict].filter(Boolean).join(", ");
+      }
       case 35: return p.bankAccounts !== "" && p.bankAccounts != null ? String(p.bankAccounts) : "";
       case 36: return idv(p.mobileNo);
       case 37: return idv(p.aadhaarNo);
@@ -147,34 +190,27 @@ window.CENSUS_SHEET = (function () {
     if (Array.isArray(v)) return v.filter(Boolean).join(", ");
     return v == null ? "" : String(v);
   }
-  function hasEnumData(hlo) {
-    if (!hlo) return false;
-    return Object.keys(hlo).some((k) => {
-      const v = hlo[k];
-      return Array.isArray(v) ? v.length > 0 : !!(v && String(v).trim());
-    });
-  }
 
   /* ---------- measuring ---------- */
-  function measureRow(ctx, row, colW, showHindi, qW) {
+  function measureRow(ctx, row, colW, showHindi, qW, t) {
     const qMax = qW - mm(2.8);
-    ctx.font = font(T.qSize, 600);
+    ctx.font = font(t.qSize, 600);
     const en = wrapLines(ctx, row.n + ". " + row.q, qMax);
     let hi = [];
     if (showHindi && row.hi) {
-      ctx.font = font(T.hiSize, 400);
+      ctx.font = font(t.hiSize, 400);
       hi = wrapLines(ctx, row.hi, qMax);
     }
-    const qH = en.length * mm(T.qLine) + (hi.length ? hi.length * mm(T.hiLine) : 0);
+    const qH = en.length * mm(t.qLine) + (hi.length ? hi.length * mm(t.hiLine) : 0);
 
     const cells = row.values.map((v) => {
-      ctx.font = font(T.pSize, 500);
+      ctx.font = font(t.pSize, 500);
       return wrapLines(ctx, v || "", colW - mm(2.8));
     });
     let pH = 0;
-    cells.forEach((lines) => { pH = Math.max(pH, lines.length * mm(T.pLine)); });
+    cells.forEach((lines) => { pH = Math.max(pH, lines.length * mm(t.pLine)); });
 
-    return { en, hi, cells, h: Math.max(qH, pH) + mm(T.rowPad + T.padY) };
+    return { en, hi, cells, h: Math.max(qH, pH) + mm(t.rowPad + t.padY) };
   }
 
   function paginate(rows, availH) {
@@ -215,7 +251,7 @@ window.CENSUS_SHEET = (function () {
     ctx.fillText(truncate(ctx, (flagged ? "✗ " : "") + (value || "—"), w - lw - mm(1.4)), x + lw + mm(1.4), y - mm(0.1));
   }
 
-  function drawHeader(ctx, household, refIso, label, hasEnum, blank) {
+  function drawHeader(ctx, household, refIso, label, blank) {
     const h = blank ? {} : (household || {});
     const flags = h.flags || {};
     const x = mm(MARGIN);
@@ -255,25 +291,24 @@ window.CENSUS_SHEET = (function () {
     ctx.stroke();
     y += mm(2.4);
 
-    const colW = w / 3;
     const rows = [
       [
         ["State / UT", h.state || "", "state"],
         ["District", h.district || "", "district"],
-        ["Sub-district / Tehsil", h.subDistrict || "", "subDistrict"]
+        ["Village / Town", h.village || "", "village"]
       ],
       [
-        ["Village / Town", h.village || "", "village"],
         ["Ward / House no.", h.house || "", "house"],
-        ["Head of household", h.head || "", "head"]
+        ["Head of household", h.head || "", "head"],
+        ["Mobile number", h.mobile || "", "mobile"]
       ],
       [
-        ["Mobile number", h.mobile || "", "mobile"],
         ["SE ID", h.seId || "", "seId"],
         ["Census day", fmtDate(refIso) || "", ""]
       ]
     ];
     rows.forEach((row) => {
+      const colW = w / row.length;
       row.forEach((cell, i) => {
         drawPair(ctx, x + colW * i, y, colW - mm(4), cell[0], cell[1], cell[2] && flags[cell[2]], blank);
       });
@@ -285,12 +320,7 @@ window.CENSUS_SHEET = (function () {
     }
     y += mm(1.2);
 
-    if (hasEnum) y = drawEnumBox(ctx, h, x, y, w, blank);
-    return y;
-  }
-
-  function enumBoxMM(h) {
-    return h && h.hloDone ? ENUM_BOX_SMALL_H : ENUM_BOX_H;
+    return drawEnumBox(ctx, h, x, y, w, blank);
   }
 
   function drawWriteLine(ctx, x, y, w, label, value) {
@@ -314,12 +344,11 @@ window.CENSUS_SHEET = (function () {
     ctx.stroke();
   }
 
+  /* The enumerator's house-listing fields are always printed, read straight
+     from the official schedule's enumerator items. Blank values become lines
+     the enumerator can fill by hand. */
   function drawEnumBox(ctx, h, x, y, w, blank) {
-    const handOnly = !blank && !!h.hloDone;
-    const fields = handOnly
-      ? C.HLO_FIELDS.filter((f) => LEFT_TO_WRITE.indexOf(f.key) !== -1)
-      : C.HLO_FIELDS;
-    const boxH = mm(enumBoxMM(h) - 2);
+    const boxH = mm(ENUM_BOX_H - 2);
     ctx.fillStyle = "#fbfcfe";
     ctx.fillRect(x, y, w, boxH);
     ctx.strokeStyle = LINE;
@@ -327,28 +356,27 @@ window.CENSUS_SHEET = (function () {
     ctx.strokeRect(x, y, w, boxH);
 
     ctx.fillStyle = NAVY;
-    ctx.font = font(2.25, 800);
-    ctx.fillText(handOnly
-      ? "Enumerator — 4 lines to write by hand (the rest is already in the portal)"
-      : "House & enumerator particulars — filled by hand, then typed into the enumerator app",
+    ctx.font = font(2.3, 800);
+    ctx.fillText("Enumerator's house-listing particulars — filled by the enumerator, then entered in the app",
       x + mm(2), y + mm(1.3));
 
     const cols = 4;
-    const rows = handOnly ? 1 : 5;
+    const rows = 5;
     const colW = (w - mm(4)) / cols;
     const startY = y + mm(4.7);
     const rowH = (boxH - mm(5.8)) / rows;
     const flags = h.flags || {};
-    fields.forEach((f, i) => {
+    C.HLO_FIELDS.forEach((f, i) => {
       const c = i % cols;
       const r = Math.floor(i / cols);
       if (r >= rows) return;
       const fx = x + mm(2) + colW * c;
       const fy = startY + rowH * r;
-      if (handOnly || blank) {
-        drawWriteLine(ctx, fx, fy, colW - mm(3), f.short || f.label, blank ? "" : enumValue(h.hlo, f.key));
+      const v = blank ? "" : enumValue(h.hlo, f.key);
+      if (!v) {
+        drawWriteLine(ctx, fx, fy, colW - mm(3), f.short || f.label, "");
       } else {
-        drawPair(ctx, fx, fy, colW - mm(3), f.short || f.label, enumValue(h.hlo, f.key), flags[f.key]);
+        drawPair(ctx, fx, fy, colW - mm(3), f.short || f.label, v, flags[f.key]);
       }
     });
     return y + boxH + mm(2.4);
@@ -359,37 +387,37 @@ window.CENSUS_SHEET = (function () {
     ctx.fillStyle = HEAD_BG;
     ctx.fillRect(x, y, qW + colW * persons.length, h);
     ctx.fillStyle = NAVY;
-    ctx.font = font(2.5, 800);
-    ctx.fillText("Question", x + mm(1.4), y + mm(2.3));
+    ctx.font = font(2.6, 800);
+    ctx.fillText("Question", x + mm(1.4), y + mm(2.2));
     persons.forEach((p, i) => {
       const px = x + qW + colW * i + mm(1.4);
-      ctx.font = font(2.65, 800);
-      ctx.fillText(truncate(ctx, p.name || "Person " + (i + 1), colW - mm(3)), px, y + mm(1.5));
-      ctx.font = font(2.1, 400);
+      ctx.font = font(2.75, 800);
+      ctx.fillText(truncate(ctx, p.name || "Person " + (i + 1), colW - mm(3)), px, y + mm(1.4));
+      ctx.font = font(2.15, 400);
       ctx.fillStyle = MUTED;
       const bits = [p.relation, p.sex].filter(Boolean).join(" · ");
-      ctx.fillText(truncate(ctx, bits || " ", colW - mm(3)), px, y + mm(4.6));
+      ctx.fillText(truncate(ctx, bits || " ", colW - mm(3)), px, y + mm(4.4));
       ctx.fillStyle = NAVY;
     });
     return y + h;
   }
 
-  function drawRows(ctx, rows, persons, y, qW, colW, x, showHindi, blank) {
+  function drawRows(ctx, rows, persons, y, qW, colW, x, showHindi, blank, t) {
     rows.forEach((r, index) => {
       const bottom = y + r.h;
       if (index % 2 === 1) {
         ctx.fillStyle = ALT_BG;
         ctx.fillRect(x, y, qW + colW * persons.length, r.h);
       }
-      let ty = y + mm(T.padY);
+      let ty = y + mm(t.padY);
       ctx.fillStyle = INK;
-      ctx.font = font(T.qSize, 600);
-      r.en.forEach((line, i) => ctx.fillText(line, x + mm(1.4), ty + i * mm(T.qLine)));
-      ty += r.en.length * mm(T.qLine);
+      ctx.font = font(t.qSize, 600);
+      r.en.forEach((line, i) => ctx.fillText(line, x + mm(1.4), ty + i * mm(t.qLine)));
+      ty += r.en.length * mm(t.qLine);
       if (showHindi && r.hi.length) {
         ctx.fillStyle = MUTED;
-        ctx.font = font(T.hiSize, 400);
-        r.hi.forEach((line, i) => ctx.fillText(line, x + mm(1.4), ty + i * mm(T.hiLine)));
+        ctx.font = font(t.hiSize, 400);
+        r.hi.forEach((line, i) => ctx.fillText(line, x + mm(1.4), ty + i * mm(t.hiLine)));
       }
       persons.forEach((p, i) => {
         const cx = x + qW + colW * i;
@@ -399,15 +427,15 @@ window.CENSUS_SHEET = (function () {
           ctx.fillRect(cx + 0.5, y + 0.5, colW - 1, r.h - 1);
         }
         ctx.fillStyle = flagged ? RED : INK;
-        ctx.font = font(T.pSize, flagged ? 700 : 500);
+        ctx.font = font(t.pSize, flagged ? 700 : 500);
         const lines = r.cells[i] || [];
-        const maxLines = Math.max(1, Math.floor((r.h - mm(T.padY * 2)) / mm(T.pLine)));
+        const maxLines = Math.max(1, Math.floor((r.h - mm(t.padY * 2)) / mm(t.pLine)));
         lines.slice(0, maxLines).forEach((line, li) => {
-          ctx.fillText(line, cx + mm(1.4), y + mm(T.padY) + li * mm(T.pLine));
+          ctx.fillText(line, cx + mm(1.4), y + mm(t.padY) + li * mm(t.pLine));
         });
         if (blank) {
           ctx.strokeStyle = "#e3e8f0";
-          for (let ly = y + mm(T.padY) + mm(T.pLine) * 0.95; ly < bottom - mm(0.7); ly += mm(T.pLine)) {
+          for (let ly = y + mm(t.padY) + mm(t.pLine) * 0.95; ly < bottom - mm(0.7); ly += mm(t.pLine)) {
             ctx.beginPath();
             ctx.moveTo(cx + mm(1.2), ly);
             ctx.lineTo(cx + colW - mm(1.2), ly);
@@ -467,11 +495,10 @@ window.CENSUS_SHEET = (function () {
     return { canvas: c, ctx };
   }
 
-  function headerHeight(household, hasEnum, blank) {
-    let h = T.headH;
+  function headerHeight(household, blank) {
+    let h = T.headH + ENUM_BOX_H;
     if (!blank && household && household.seDone && household.seId) h += 3.6;
     if (blank || (household && household.extra)) h += 3.6;
-    if (hasEnum) h += enumBoxMM(blank ? {} : household);
     return mm(h);
   }
 
@@ -487,7 +514,6 @@ window.CENSUS_SHEET = (function () {
     const opts = { fullIds: !!input.fullIds };
     const probe = makeCanvas();
     const contentW = mm(PAGE.w - MARGIN * 2);
-    const hasEnum = blank || !!household.hloDone || hasEnumData(household.hlo);
 
     const ratio = persons.length <= 1 ? 0.44 : persons.length === 2 ? 0.33 : 0.31;
     const qW = Math.min(mm(120), Math.max(mm(58), contentW * ratio));
@@ -496,26 +522,33 @@ window.CENSUS_SHEET = (function () {
     for (let i = 0; i < persons.length; i += MAX_PERSONS) blocks.push(persons.slice(i, i + MAX_PERSONS));
     if (!blocks.length) blocks.push([]);
 
-    const headH = headerHeight(household, hasEnum, blank);
+    const headH = headerHeight(household, blank);
+    const avail = mm(PAGE.h) - headH - mm(T.footerH) - mm(T.tableHeadH);
     const ready = [];
     blocks.forEach((group, blockIndex) => {
       const shown = group.length ? group : [{}];
       const colW = (contentW - qW) / shown.length;
-      const rows = C.QUESTIONS.map((q) => {
-        const keys = C.QUESTION_FIELDS[q.n] || [];
-        const row = {
-          n: q.n, q: q.en, hi: q.hi,
-          values: shown.map((p) => answer(q.n, p, opts)),
-          flags: shown.map((p) => isFlagged(p.flags, keys))
-        };
-        const measured = Object.assign(row, measureRow(probe.ctx, row, colW, input.hindi, qW));
-        if (blank) measured.h = Math.max(measured.h, mm(8.6));
-        return measured;
-      });
-      const avail = mm(PAGE.h) - headH - mm(T.footerH) - mm(T.tableHeadH);
-      paginate(rows, avail).forEach((pageRows) => {
-        ready.push({ group, shown, rowsPage: pageRows, colW, qW, blockIndex });
-      });
+      let scale = 1;
+      let pages = [C.QUESTIONS];
+      for (;;) {
+        const t = scaleT(scale);
+        const rows = C.QUESTIONS.map((q) => {
+          const keys = C.QUESTION_FIELDS[q.n] || [];
+          const row = {
+            n: q.n, q: q.en, hi: q.hi,
+            values: shown.map((p) => answer(q.n, p, opts)),
+            flags: shown.map((p) => isFlagged(p.flags, keys))
+          };
+          const measured = Object.assign(row, measureRow(probe.ctx, row, colW, input.hindi, qW, t));
+          if (blank) measured.h = Math.max(measured.h, mm(6.2) * scale);
+          return measured;
+        });
+        pages = paginate(rows, avail);
+        if (pages.length <= 2 || scale <= 0.8) break;
+        scale = Math.max(0.8, scale - 0.04);
+      }
+      const t = scaleT(scale);
+      pages.forEach((pageRows) => ready.push({ group, shown, rowsPage: pageRows, colW, qW, blockIndex, t }));
     });
 
     const total = ready.length;
@@ -544,10 +577,10 @@ window.CENSUS_SHEET = (function () {
 
       const x = mm(MARGIN);
       const w = contentW;
-      let y = drawHeader(ctx, household, input.refIso, label, hasEnum, blank);
+      let y = drawHeader(ctx, household, input.refIso, label, blank);
       const tableTop = y;
       y = drawTableHead(ctx, page.shown, y, page.qW, page.colW, x);
-      const endY = drawRows(ctx, page.rowsPage, page.shown, y, page.qW, page.colW, x, input.hindi, blank);
+      const endY = drawRows(ctx, page.rowsPage, page.shown, y, page.qW, page.colW, x, input.hindi, blank, page.t);
 
       ctx.strokeStyle = "#aab4c4";
       ctx.lineWidth = 1;

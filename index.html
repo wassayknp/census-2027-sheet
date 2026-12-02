@@ -14,7 +14,10 @@
 <body>
 <header class="appbar">
   <div class="brand">
-    <img class="mark" src="icons/icon-192.png" alt="" width="36" height="36" />
+    <span class="logo-lockup">
+      <img class="mark" src="icons/icon-192.png" alt="" width="42" height="42" />
+      <span class="logo-form">Form</span>
+    </span>
     <div class="brand-text">
       <h1>Census 2027 Sheet</h1>
       <p>40 questions · one column per person · A4 PDF</p>
@@ -49,10 +52,6 @@
             <label class="field">
               <span class="lab">District <small>ज़िला</small></span>
               <input id="hDistrict" type="text" autocomplete="off" placeholder="District name" data-key="district" />
-            </label>
-            <label class="field">
-              <span class="lab">Sub-district / Tehsil <small>उप-ज़िला</small></span>
-              <input id="hSubDistrict" type="text" autocomplete="off" data-key="subDistrict" />
             </label>
             <label class="field">
               <span class="lab">Village / Town <small>गाँव / नगर</small></span>
@@ -122,7 +121,10 @@
           <button class="btn primary" id="addPerson">+ Add person</button>
         </div>
         <div class="tabs" id="personTabs" role="tablist"></div>
-        <div id="personCard"></div>
+        <div class="person-detail" id="personDetail">
+          <button class="close-detail" id="closePerson" type="button" aria-label="Close the person details" title="Close details">✕</button>
+          <div id="personCard"></div>
+        </div>
         <div class="person-nav">
           <button class="btn ghost" id="prevPerson">‹ Previous person</button>
           <button class="btn primary" id="nextPerson">Next person ›</button>
@@ -139,10 +141,10 @@
           <span class="chev" aria-hidden="true">▾</span>
         </button>
         <div class="card-body collapsed" id="enumBody">
-          <p class="note">The extra items the enumerator's app asks for. The enumerator can write them on the printed sheet first, then type them into the portal. Anything you are unsure of, leave blank.</p>
+          <p class="note">The enumerator's house-listing fields. All of them are always printed on the sheet with space to write, so the enumerator can fill them by hand and then type them into the app. Anything you are unsure of, leave blank.</p>
           <label class="toggle se-toggle" id="hloDoneToggle">
             <input type="checkbox" id="hloDone" />
-            <span><strong>House-listing (HLO) is already done in the portal</strong><small>Skips these fields. The printed sheet still keeps 4 lines to write by hand: HLO serial no., census house no., enumerator name and date of visit.</small></span>
+            <span><strong>House-listing (HLO) is already done in the portal</strong><small>Hides these inputs here. The sheet still prints every enumerator field with space to write by hand.</small></span>
           </label>
           <div class="grid" id="enumGrid"></div>
         </div>

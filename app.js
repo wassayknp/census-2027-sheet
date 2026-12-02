@@ -17,26 +17,33 @@
   function newPerson(relation) {
     return {
       id: "p" + Date.now().toString(36) + (++uid),
-      name: "", relation: relation || "", sex: "", dob: "", age: "",
+      name: "", relation: relation || "", sex: "",
+      dob: "", dobY: "", dobM: "", dobD: "", age: "",
       marital: "", ageAtMarriage: "", spouseName: "",
       nationality: "", nationalityOther: "", religion: "", religionOther: "",
-      casteCategory: "", caste: "", fatherName: "", motherName: "",
-      disabilities: [], disabilityOther: "", motherTongue: "", motherTongueOther: "",
-      otherLanguages: [], literate: "", digitalLiteracy: [], attending: "",
-      education: "", stream: "", worked: "", activity: "", occupation: "",
-      industry: "", workerClass: "", nonEconomic: "", seeking: "", travel: "",
+      casteCategory: "", caste: "",
+      fatherMemberId: "", fatherFromFamily: false, fatherName: "", fatherDob: "",
+      fatherBirthState: "", fatherBirthDistrict: "", fatherBirthTown: "",
+      motherMemberId: "", motherFromFamily: false, motherName: "", motherDob: "",
+      motherBirthState: "", motherBirthDistrict: "", motherBirthTown: "",
+      hasDisability: "", disabilities: [], disabilityOther: "",
+      motherTongue: "", motherTongueOther: "", otherLanguages: [],
+      literate: "", digitalComputer: "", digitalMobile: "", digitalInternet: "",
+      attending: "", education: "", stream: "",
+      worked: "", activity: "", occupation: "", industry: "", workerClass: "",
+      nonEconomic: "", seeking: "", travel: "",
       birthPlaceType: "", birthPlaceVillage: "", birthDistrict: "", birthState: "",
       lastResidence: "", lastResidencePlace: "", lastResidenceState: "",
       migrationReason: "", stayYears: "", sinceBirth: false, permanentAddress: "",
       childrenSurviving: "", childrenEverBorn: "", childrenLastYear: "",
-      covidPlace: "", bankAccounts: "",
+      covidLocation: "", covidState: "", covidDistrict: "", bankAccounts: "",
       mobileNo: "", aadhaarNo: "", voterIdNo: "", passportNo: "",
       drivingLicence: "", flags: {}
     };
   }
 
   const EMPTY_HOUSEHOLD = {
-    state: "", district: "", subDistrict: "", village: "", house: "",
+    state: "", district: "", village: "", house: "",
     head: "", mobile: "", seId: "", seDone: false, refDate: "today", extra: "",
     hloDone: false, flags: {}, hlo: {}
   };
@@ -52,8 +59,21 @@
           s.household = Object.assign({}, EMPTY_HOUSEHOLD, s.household || {});
           s.household.flags = Object.assign({}, s.household.flags || {});
           s.household.hlo = Object.assign({}, s.household.hlo || {});
-          s.persons = s.persons.map((p) => Object.assign(newPerson(), p));
-          s.persons.forEach((p) => { p.flags = p.flags || {}; });
+          s.persons = s.persons.map((p) => {
+            const np = Object.assign(newPerson(), p);
+            if (!np.dobY && np.dob) {
+              const parts = String(np.dob).split("-");
+              np.dobY = parts[0] || "";
+              np.dobM = parts[1] || "";
+              np.dobD = parts[2] || "";
+            }
+            if (!np.dob && np.dobY) np.dob = composeDob(np);
+            if (!np.hasDisability && Array.isArray(np.disabilities) && np.disabilities.length) {
+              np.hasDisability = "Yes";
+            }
+            np.flags = np.flags || {};
+            return np;
+          });
           if (!s.persons.some((p) => p.id === s.activeId)) s.activeId = s.persons[0].id;
           return s;
         }
@@ -92,14 +112,32 @@
     }
     return r || "2027-03-01";
   }
+  /* Date of birth may be a year (1985), a month and year (1985-03) or a full date. */
+  function parseDob(v) {
+    const m = /^(\d{4})(?:-(\d{1,2}))?(?:-(\d{1,2}))?$/.exec(String(v || "").trim());
+    if (!m) return null;
+    const y = +m[1], mo = m[2] ? +m[2] : 0, d = m[3] ? +m[3] : 0;
+    if (!y || y < 1900 || mo > 12 || d > 31) return null;
+    return { y: y, m: mo, d: d };
+  }
+  function composeDob(p) {
+    const y = String(p.dobY || "").trim();
+    if (!/^\d{4}$/.test(y)) return "";
+    const mo = String(p.dobM || "").trim();
+    const d = String(p.dobD || "").trim();
+    if (!mo) return y;
+    if (!d) return y + "-" + mo;
+    return y + "-" + mo + "-" + d;
+  }
   function ageFrom(dob, ref) {
-    if (!dob) return "";
-    const b = new Date(dob + "T00:00:00");
+    const b = parseDob(dob);
     const r = new Date(ref + "T00:00:00");
-    if (isNaN(b.getTime()) || isNaN(r.getTime()) || b > r) return "";
-    let a = r.getFullYear() - b.getFullYear();
-    const m = r.getMonth() - b.getMonth();
-    if (m < 0 || (m === 0 && r.getDate() < b.getDate())) a--;
+    if (!b || isNaN(r.getTime())) return "";
+    let a = r.getFullYear() - b.y;
+    if (b.m) {
+      const rm = r.getMonth() + 1;
+      if (rm < b.m || (rm === b.m && b.d && r.getDate() < b.d)) a--;
+    }
     return a < 0 ? "" : String(a);
   }
 
@@ -188,6 +226,60 @@
     return wrap(o.show, inner, "div");
   }
 
+  const MONTHS = ["January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December"];
+  function monthOptions(v) {
+    let s = '<option value="">— month —</option>';
+    MONTHS.forEach((name, i) => {
+      const val = ("0" + (i + 1)).slice(-2);
+      s += '<option value="' + val + '"' + (v === val ? " selected" : "") + ">" +
+        val + " · " + name.slice(0, 3) + "</option>";
+    });
+    return s;
+  }
+  function dobFields(p) {
+    return '<div class="dob-row">' +
+      '<label class="field"><span class="lab">Year <small>वर्ष</small></span>' +
+      '<input data-key="dobY" type="number" inputmode="numeric" min="1900" max="2027" placeholder="YYYY" autocomplete="off" value="' + esc(p.dobY) + '"></label>' +
+      '<label class="field"><span class="lab">Month <small>optional</small></span>' +
+      '<select data-key="dobM">' + monthOptions(p.dobM) + '</select></label>' +
+      '<label class="field"><span class="lab">Day <small>optional</small></span>' +
+      '<input data-key="dobD" type="number" inputmode="numeric" min="1" max="31" placeholder="DD" autocomplete="off" value="' + esc(p.dobD) + '"></label>' +
+      "</div>";
+  }
+  function group(label, hi, inner) {
+    return '<div class="qgroup"><h4>' + esc(label) + (hi ? " <small>" + esc(hi) + "</small>" : "") +
+      '</h4><div class="grid">' + inner + "</div></div>";
+  }
+  /* Q11 / Q12: pick a member of this family (details are copied) or write them. */
+  function parentGroup(p, kind) {
+    const isFather = kind === "father";
+    const k = isFather ? "father" : "mother";
+    const n = isFather ? 11 : 12;
+    const label = (isFather ? "Father" : "Mother") + "'s particulars";
+    const hi = isFather ? "पिता का विवरण" : "माता का विवरण";
+    let opts = '<option value="">— Not in this family / write below —</option>';
+    state.persons.forEach((m) => {
+      if (m.id === p.id) return;
+      opts += '<option value="' + esc(m.id) + '"' + (p[k + "MemberId"] === m.id ? " selected" : "") + ">" +
+        esc(m.name || "Unnamed person") + (m.relation ? " (" + esc(m.relation) + ")" : "") + "</option>";
+    });
+    return '<div class="qgroup"><h4>Q' + n + " · " + esc(label) + " <small>" + esc(hi) + "</small></h4>" +
+      '<label class="field"><span class="lab">Is the ' + esc(kind) + " listed in this family? " +
+        '<small>Select to copy the name, date of birth and birth place from that member</small></span>' +
+        '<select data-key="' + k + 'MemberId">' + opts + "</select></label>" +
+      (p[k + "FromFamily"]
+        ? '<p class="family-badge">✓ From this family — details copied from ' + esc(p[k + "Name"] || "the member") + ". You can still edit them.</p>"
+        : "") +
+      '<div class="grid">' +
+        txt(label + " — name (Q" + n + ")", "नाम", k + "Name", p) +
+        txt("Date of birth (Q" + n + ")", "जन्म तिथि", k + "Dob", p, { placeholder: "1962 or 05/1962" }) +
+        sel("State / UT of birth (Q" + n + ")", "जन्म राज्य", k + "BirthState", p, C.STATES) +
+        txt("District of birth (Q" + n + ")", "जन्म ज़िला", k + "BirthDistrict", p) +
+        txt("Town / village of birth (Q" + n + ")", "जन्म गाँव / नगर", k + "BirthTown", p) +
+      "</div></div>";
+  }
+
   /* ---------- person form ---------- */
   function idBlock(p, kind) {
     const q = C.ID_KINDS.find((k) => k.key === kind);
@@ -205,9 +297,10 @@
     s.push(txt("Name of the person (Q1)", "व्यक्ति का नाम", "name", p, { placeholder: "Full name" }));
     s.push(sel("Relationship to head (Q2)", "मुखिया से संबंध", "relation", p, C.RELATIONS));
     s.push(radios("Sex (Q3)", "लिंग", "sex", p, C.SEX));
-    s.push(txt("Date of birth (Q4)", "जन्म तिथि", "dob", p, { type: "date" }) +
-      '<span class="inline-note" data-agehint></span>');
-    s.push(txt("Age in completed years (Q4)", "पूर्ण वर्षों में आयु", "age", p, { type: "number", max: 130, hint: "Filled from the date of birth — you can correct it." }));
+    s.push(group("Q4 · Date of birth and age", "जन्म तिथि और आयु",
+      dobFields(p) +
+      txt("Age in completed years (Q4)", "पूर्ण वर्षों में आयु", "age", p, { type: "number", max: 130, hint: "Filled from the date of birth — you can correct it." }) +
+      '<span class="inline-note" data-agehint></span>'));
     s.push(sel("Current marital status (Q5)", "वर्तमान वैवाहिक स्थिति", "marital", p, C.MARITAL));
     s.push(txt("Age at marriage (Q6)", "विवाह के समय आयु", "ageAtMarriage", p, { type: "number", max: 130, show: "everMarried" }));
     s.push(txt("Spouse name (Q7)", "पति/पत्नी का नाम", "spouseName", p, { show: "everMarried" }));
@@ -220,24 +313,29 @@
     s.push(txt("Other religion, please write (Q9)", "अन्य धर्म", "religionOther", p, { show: "religionOther" }));
     s.push(sel("SC / ST / Caste (Q10)", "अ.जा. / अ.ज.जा. / जाति", "casteCategory", p, C.CASTE_CATEGORY));
     s.push(txt("Caste / community name (Q10)", "जाति / समुदाय का नाम", "caste", p, { show: "casteName", placeholder: "As written in your documents" }));
-    s.push(txt("Father's particulars — name (Q11)", "पिता का नाम", "fatherName", p));
-    s.push(txt("Mother's particulars — name (Q12)", "माता का नाम", "motherName", p));
+    s.push(parentGroup(p, "father"));
+    s.push(parentGroup(p, "mother"));
     s.push("</div></section>");
 
     s.push('<section class="section"><h3>Disability &amp; languages · Q13–14</h3><div class="grid">');
-    s.push(checks("Disability — tick all that apply (Q13)", "निःशक्तता", "disabilities", p, C.DISABILITIES));
-    s.push(txt("Any other disability (Q13)", "अन्य निःशक्तता", "disabilityOther", p, { show: "disabilityOther" }));
+    s.push(group("Q13 · Disability", "निःशक्तता",
+      radios("Does the person have any disability? (Q13)", "क्या किसी प्रकार की निःशक्तता है?", "hasDisability", p, C.YES_NO) +
+      checks("Type of disability — tick all that apply (Q13)", "निःशक्तता का प्रकार", "disabilities", p, C.DISABILITIES, { show: "disabilityYes" }) +
+      txt("Any other disability (Q13)", "अन्य निःशक्तता", "disabilityOther", p, { show: "disabilityOther" })));
     s.push(sel("Mother tongue (Q14)", "मातृभाषा", "motherTongue", p, C.LANGUAGES));
     s.push(txt("Other mother tongue (Q14)", "अन्य मातृभाषा", "motherTongueOther", p, { show: "langOther" }));
     s.push(checks("Other languages known (Q14)", "अन्य भाषाएँ", "otherLanguages", p, C.LANGUAGES));
     s.push("</div></section>");
 
     s.push('<section class="section"><h3>Education · Q15–17</h3><div class="grid">');
-    s.push(radios("Literacy (Q15)", "साक्षरता", "literate", p, C.LITERACY));
-    s.push(checks("Digital literacy (Q15)", "डिजिटल साक्षरता", "digitalLiteracy", p, C.DIGITAL_LITERACY));
-    s.push(radios("Attending an educational institution? (Q16)", "शैक्षणिक संस्थान में शिक्षा", "attending", p, C.ATTENDING));
-    s.push(sel("Highest educational level (Q17)", "उच्चतम शैक्षिक स्तर", "education", p, C.EDUCATION));
-    s.push(sel("Stream / discipline (Q17)", "संकाय / विषय", "stream", p, C.STREAM, { show: "eduStream" }));
+    s.push(group("Q15 · Literacy and digital literacy status", "साक्षरता एवं डिजिटल साक्षरता",
+      radios("Literacy status (Q15)", "साक्षरता की स्थिति", "literate", p, C.LITERACY) +
+      C.DIGITAL_FIELDS.map((f) => radios(f.label + " (Q15)", "", f.key, p, C.YES_NO)).join("")));
+    s.push(group("Q16–17 · Education", "शिक्षा",
+      radios("Status of attendance in educational institution (Q16)", "शैक्षणिक संस्थान में शिक्षा ग्रहण की स्थिति", "attending", p, C.ATTENDING) +
+      sel("Highest educational level attained (Q17)", "प्राप्त शिक्षा का उच्चतम स्तर", "education", p, C.EDUCATION, { show: "notNeverAttended" }) +
+      sel("Stream / discipline (Q17)", "संकाय / विषय", "stream", p, C.STREAM, { show: "eduStream" }) +
+      '<span class="inline-note" data-attendnote></span>'));
     s.push("</div></section>");
 
     s.push('<section class="section"><h3>Work · Q18–25</h3><div class="grid">');
@@ -272,7 +370,10 @@
     s.push("</div></section>");
 
     s.push('<section class="section"><h3>Other particulars · Q34–40</h3><div class="grid">');
-    s.push(sel("Place of Covid-19 vaccination (Q34)", "कोविड-19 टीकाकरण का स्थान", "covidPlace", p, C.COVID_PLACE));
+    s.push(group("Q34 · Place of Covid-19 vaccination", "कोविड-19 टीकाकरण का स्थान",
+      radios("Where was the vaccination given? (Q34)", "टीकाकरण का स्थान", "covidLocation", p, C.COVID_LOCATION) +
+      sel("State / UT (Q34)", "राज्य / केंद्र शासित प्रदेश", "covidState", p, C.STATES, { show: "covidInIndia" }) +
+      txt("District (Q34)", "ज़िला", "covidDistrict", p, { show: "covidInIndia" })));
     s.push(txt("Total number of bank accounts (Q35)", "बैंक खातों की संख्या", "bankAccounts", p, { type: "number", max: 30, placeholder: "0 if none" }));
     s.push(idBlock(p, "mobile"));
     s.push(idBlock(p, "aadhaar"));
@@ -297,9 +398,12 @@
     nationalityOther: (p) => p.nationality === "Other country",
     religionOther: (p) => p.religion === "Other religions and persuasions",
     casteName: (p) => !!p.casteCategory,
-    disabilityOther: (p) => Array.isArray(p.disabilities) && p.disabilities.indexOf("Any other") !== -1,
+    disabilityYes: (p) => p.hasDisability === "Yes",
+    disabilityOther: (p) => p.hasDisability === "Yes" && Array.isArray(p.disabilities) && p.disabilities.indexOf("Any other") !== -1,
     langOther: (p) => p.motherTongue === "Other language",
-    eduStream: (p) => !!p.education && p.education !== "Below primary" && p.education !== "Primary"
+    notNeverAttended: (p) => p.attending !== "Never attended",
+    eduStream: (p) => p.attending !== "Never attended" && !!p.education && p.education !== "Below primary" && p.education !== "Primary",
+    covidInIndia: (p) => p.covidLocation === "Within India"
   };
 
   function refreshDerived(p, card) {
@@ -309,7 +413,13 @@
       const age = p.dob ? ageFrom(p.dob, ref) : "";
       hint.textContent = p.dob
         ? "On " + ref.split("-").reverse().join("-") + " the person is " + (age || "—") + " completed years."
-        : "Choose the date, then age is filled in.";
+        : "Year is enough. Month and day are optional.";
+    }
+    const anote = $("[data-attendnote]", card);
+    if (anote) {
+      anote.textContent = p.attending === "Never attended"
+        ? "Q17 is not asked when the person never attended an educational institution."
+        : "";
     }
     card.querySelectorAll("[data-show]").forEach((el) => {
       const rule = PREDICATES[el.getAttribute("data-show")];
@@ -395,6 +505,19 @@
   }
 
   /* ---------- inputs ---------- */
+  function refreshFamilyLabels(card, p) {
+    ["fatherMemberId", "motherMemberId"].forEach((key) => {
+      const selEl = card.querySelector('[data-key="' + key + '"]');
+      if (!selEl) return;
+      const cur = selEl.value;
+      Array.from(selEl.options).forEach((o) => {
+        const m = state.persons.find((x) => x.id === o.value);
+        if (m) o.textContent = (m.name || "Unnamed person") + (m.relation ? " (" + m.relation + ")" : "");
+      });
+      selEl.value = cur;
+    });
+  }
+
   function onFieldChange(e) {
     const el = e.target;
     const key = el.getAttribute("data-key");
@@ -421,17 +544,54 @@
       const label = el.closest("label");
       if (label) label.classList.toggle("on", el.checked);
     }
-    if (key === "dob") {
-      const calc = ageFrom(p.dob, refISO());
-      if (calc) {
-        p.age = calc;
-        const ageInput = cardEl && cardEl.querySelector('[data-key="age"]');
-        if (ageInput) ageInput.value = calc;
+    if (key === "fatherMemberId" || key === "motherMemberId") {
+      const k = key === "fatherMemberId" ? "father" : "mother";
+      const m = state.persons.find((x) => x.id === el.value);
+      if (m) {
+        p[k + "FromFamily"] = true;
+        p[k + "Name"] = m.name || "";
+        p[k + "Dob"] = m.dob || "";
+        p[k + "BirthState"] = m.birthState || state.household.state || "";
+        p[k + "BirthDistrict"] = m.birthDistrict || state.household.district || "";
+        p[k + "BirthTown"] = m.birthPlaceVillage || state.household.village || "";
+      } else {
+        p[k + "FromFamily"] = false;
       }
-      if (el.value === "") p.age = p.age;
+      renderPerson();
+      save();
+      markSheetStale();
+      return;
+    }
+    if (key === "hasDisability") {
+      if (p.hasDisability === "No") {
+        p.disabilities = [];
+        p.disabilityOther = "";
+      }
+      renderPerson();
+      save();
+      markSheetStale();
+      return;
+    }
+    if (key === "attending" && p.attending === "Never attended") {
+      p.education = "";
+      p.stream = "";
+      const edu = cardEl && cardEl.querySelector('[data-key="education"]');
+      const st = cardEl && cardEl.querySelector('[data-key="stream"]');
+      if (edu) edu.value = "";
+      if (st) st.value = "";
+    }
+    if (key === "dobY" || key === "dobM" || key === "dobD") {
+      p.dob = composeDob(p);
+      const calc = ageFrom(p.dob, refISO());
+      p.age = calc;
+      const ageInput = cardEl && cardEl.querySelector('[data-key="age"]');
+      if (ageInput) ageInput.value = calc;
     }
     save();
-    if (cardEl) refreshDerived(p, cardEl);
+    if (cardEl) {
+      if (key === "name" && e.type === "change") refreshFamilyLabels(cardEl, p);
+      refreshDerived(p, cardEl);
+    }
     if (el.type === "radio" || key === "sex" || key === "name") renderTabs();
     markSheetStale();
   }
@@ -444,7 +604,7 @@
     const refSel = $("#hRefDate");
     refSel.value = h.refDate;
     const fields = {
-      hDistrict: "district", hSubDistrict: "subDistrict", hVillage: "village",
+      hDistrict: "district", hVillage: "village",
       hHouse: "house", hExtra: "extra", hHead: "head", hMobile: "mobile", hSeId: "seId"
     };
     Object.keys(fields).forEach((id) => {
@@ -513,6 +673,7 @@
   /* ---------- people actions ---------- */
   function goToPerson(id) {
     state.activeId = id;
+    $("#personDetail").classList.remove("is-hidden");
     renderPerson();
     save();
     markSheetStale();
@@ -525,12 +686,16 @@
     const p = newPerson();
     state.persons.push(p);
     state.activeId = p.id;
+    $("#personDetail").classList.remove("is-hidden");
     renderPerson();
     save();
     markSheetStale();
   }
 
   function bindPeople() {
+    $("#closePerson").addEventListener("click", () => {
+      $("#personDetail").classList.add("is-hidden");
+    });
     $("#personTabs").addEventListener("click", (e) => {
       const tab = e.target.closest(".tab");
       if (tab) goToPerson(tab.getAttribute("data-person"));
@@ -847,7 +1012,7 @@
       };
       $("#hState").value = "";
       $("#hRefDate").value = state.household.refDate;
-      ["hDistrict", "hSubDistrict", "hVillage", "hHouse", "hExtra", "hHead", "hMobile", "hSeId"].forEach((id) => {
+      ["hDistrict", "hVillage", "hHouse", "hExtra", "hHead", "hMobile", "hSeId"].forEach((id) => {
         document.getElementById(id).value = "";
       });
       $("#hSeDone").checked = false;

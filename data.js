@@ -85,8 +85,13 @@ window.CENSUS = (function () {
 
   const LITERACY = ["Literate", "Illiterate"];
 
-  const DIGITAL_LITERACY = [
-    "Can use a computer", "Can use a smartphone", "Can use the internet", "None of these"
+  const YES_NO = ["Yes", "No"];
+
+  /* Q15 digital literacy: the schedule asks each of these as a Yes / No field. */
+  const DIGITAL_FIELDS = [
+    { key: "digitalComputer", label: "Can use a computer / laptop" },
+    { key: "digitalMobile", label: "Can use a mobile phone" },
+    { key: "digitalInternet", label: "Can use the internet" }
   ];
 
   const ATTENDING = [
@@ -146,10 +151,8 @@ window.CENSUS = (function () {
     "Natural disaster", "Other"
   ];
 
-  const COVID_PLACE = [
-    "Government hospital", "Private hospital", "Government camp / outreach",
-    "Private camp / outreach", "Other", "Not vaccinated"
-  ];
+  /* Q34: place of Covid-19 vaccination — inside India (State, district) or outside. */
+  const COVID_LOCATION = ["Within India", "Outside India"];
 
   const ID_KINDS = [
     { key: "mobile", n: 36, label: "Mobile number" },
@@ -185,8 +188,8 @@ window.CENSUS = (function () {
   ];
 
   const HLO_FIELDS = [
-    { key: "hloSerial", label: "HLO serial number", short: "HLO Sr. no.", hi: "मकान सूची क्रमांक" },
-    { key: "buildingNo", label: "Building number", short: "Building no.", hi: "भवन संख्या" },
+    { key: "hloSerial", label: "HLO block number", short: "HLO block no.", hi: "मकान सूची क्रमांक" },
+    { key: "buildingNo", label: "Building / structure number", short: "Building no.", hi: "भवन संख्या" },
     { key: "censusHouseNo", label: "Census house number", short: "Census house no.", hi: "जनगणना मकान संख्या" },
     { key: "householdNo", label: "Household number", short: "Household no.", hi: "परिवार संख्या" },
     { key: "gps", label: "GPS / map location", short: "GPS", hi: "जीपीएस स्थान", placeholder: "latitude, longitude" },
@@ -200,9 +203,9 @@ window.CENSUS = (function () {
     { key: "electricity", label: "Electricity", short: "Electricity", hi: "बिजली", options: ELECTRICITY },
     { key: "fuel", label: "Cooking fuel", short: "Fuel", hi: "ईंधन", options: FUEL },
     { key: "assets", label: "Assets in the house", short: "Assets", hi: "संपत्ति", multi: ASSETS },
-    { key: "enumeratorName", label: "Enumerator name", short: "Enumerator", hi: "प्रगणक का नाम" },
-    { key: "enumeratorId", label: "Enumerator ID", short: "Enumerator ID", hi: "प्रगणक आईडी" },
-    { key: "visitDate", label: "Date of visit", short: "Visit date", hi: "भ्रमण तिथि", type: "date" },
+    { key: "enumeratorName", label: "Enumerator's name", short: "Enumerator", hi: "प्रगणक का नाम" },
+    { key: "enumeratorId", label: "Enumerator's ID / signature", short: "Enumerator ID", hi: "प्रगणक आईडी / हस्ताक्षर" },
+    { key: "visitDate", label: "Date of enumeration", short: "Date of enumeration", hi: "गणना तिथि", type: "date" },
     { key: "digitized", label: "Entered in the enumerator app", short: "In app", hi: "ऐप में दर्ज", options: ["Yes", "No"] },
     { key: "remarks", label: "Remarks for the enumerator", short: "Remarks", hi: "टिप्पणी" }
   ];
@@ -211,17 +214,20 @@ window.CENSUS = (function () {
   const QUESTION_FIELDS = {
     1: ["name"], 2: ["relation"], 3: ["sex"], 4: ["dob", "age"], 5: ["marital"],
     6: ["ageAtMarriage"], 7: ["spouseName"], 8: ["nationality", "nationalityOther"],
-    9: ["religion", "religionOther"], 10: ["casteCategory", "caste"], 11: ["fatherName"],
-    12: ["motherName"], 13: ["disabilities", "disabilityOther"],
+    9: ["religion", "religionOther"], 10: ["casteCategory", "caste"],
+    11: ["fatherMemberId", "fatherName", "fatherDob", "fatherBirthState", "fatherBirthDistrict", "fatherBirthTown"],
+    12: ["motherMemberId", "motherName", "motherDob", "motherBirthState", "motherBirthDistrict", "motherBirthTown"],
+    13: ["hasDisability", "disabilities", "disabilityOther"],
     14: ["motherTongue", "motherTongueOther", "otherLanguages"],
-    15: ["literate", "digitalLiteracy"], 16: ["attending"], 17: ["education", "stream"],
+    15: ["literate", "digitalComputer", "digitalMobile", "digitalInternet"],
+    16: ["attending"], 17: ["education", "stream"],
     18: ["worked"], 19: ["activity"], 20: ["occupation"], 21: ["industry"],
     22: ["workerClass"], 23: ["nonEconomic"], 24: ["seeking"], 25: ["travel"],
     26: ["birthPlaceType", "birthPlaceVillage", "birthDistrict", "birthState"],
     27: ["lastResidence", "lastResidencePlace", "lastResidenceState"],
     28: ["migrationReason"], 29: ["stayYears"], 30: ["permanentAddress"],
     31: ["childrenSurviving"], 32: ["childrenEverBorn"], 33: ["childrenLastYear"],
-    34: ["covidPlace"], 35: ["bankAccounts"], 36: ["mobileNo"], 37: ["aadhaarNo"],
+    34: ["covidLocation", "covidState", "covidDistrict"], 35: ["bankAccounts"], 36: ["mobileNo"], 37: ["aadhaarNo"],
     38: ["voterIdNo"], 39: ["passportNo"], 40: ["drivingLicence"]
   };
 
@@ -261,9 +267,9 @@ window.CENSUS = (function () {
 
   return {
     QUESTIONS, RELATIONS, SEX, MARITAL, NATIONALITY, RELIGION, CASTE_CATEGORY,
-    DISABILITIES, LANGUAGES, LITERACY, DIGITAL_LITERACY, ATTENDING, EDUCATION,
+    DISABILITIES, LANGUAGES, LITERACY, YES_NO, DIGITAL_FIELDS, ATTENDING, EDUCATION,
     STREAM, ACTIVITY, OCCUPATION_GROUPS, WORKER_CLASS, NON_ECONOMIC, SEEKING, TRAVEL,
-    BIRTH_PLACE_TYPE, LAST_RESIDENCE, MIGRATION_REASON, COVID_PLACE, ID_KINDS,
+    BIRTH_PLACE_TYPE, LAST_RESIDENCE, MIGRATION_REASON, COVID_LOCATION, ID_KINDS,
     FLOOR, WALL, ROOF, OWNERSHIP, WATER, TOILET, ELECTRICITY, FUEL, ASSETS,
     HLO_FIELDS, QUESTION_FIELDS, STATES, stateDates
   };
