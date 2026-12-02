@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Census 2027 Family Answer Sheet</title>
+<meta name="description" content="Prepare your family's Census of India 2027 (Phase 2) answers for every person, then print or share a clean A4 sheet. Works offline. Not an official form." />
+<meta name="theme-color" content="#12224a" />
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="icon" href="icons/icon-192.png" />
+<link rel="apple-touch-icon" href="icons/icon-192.png" />
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<header class="appbar">
+  <div class="brand">
+    <img class="mark" src="icons/icon-192.png" alt="" width="36" height="36" />
+    <div class="brand-text">
+      <h1>Census 2027 Sheet</h1>
+      <p>40 questions · one column per person · A4 PDF</p>
+    </div>
+  </div>
+  <div class="bar-actions">
+    <span id="saveState" class="saved" role="status">Saved on this phone</span>
+  </div>
+</header>
+
+<main>
+  <section class="banner" id="dateBanner" aria-live="polite"></section>
+
+  <div class="layout">
+    <div class="pane forms">
+
+      <section class="card household" id="householdCard">
+        <button class="card-head" id="householdToggle" aria-expanded="true">
+          <span>
+            <span class="step">Step 1</span>
+            <strong>Household &amp; location</strong>
+          </span>
+          <span class="chev" aria-hidden="true">▾</span>
+        </button>
+        <div class="card-body" id="householdBody">
+          <p class="note">These details go at the top of the sheet. They are never sent anywhere.</p>
+          <div class="grid">
+            <label class="field">
+              <span class="lab">State / Union Territory <small>राज्य / केंद्र शासित प्रदेश</small></span>
+              <select id="hState" data-key="state"></select>
+            </label>
+            <label class="field">
+              <span class="lab">District <small>ज़िला</small></span>
+              <input id="hDistrict" type="text" autocomplete="off" placeholder="District name" data-key="district" />
+            </label>
+            <label class="field">
+              <span class="lab">Sub-district / Tehsil <small>उप-ज़िला</small></span>
+              <input id="hSubDistrict" type="text" autocomplete="off" data-key="subDistrict" />
+            </label>
+            <label class="field">
+              <span class="lab">Village / Town <small>गाँव / नगर</small></span>
+              <input id="hVillage" type="text" autocomplete="off" data-key="village" />
+            </label>
+            <label class="field">
+              <span class="lab">Ward / House number <small>वार्ड / मकान संख्या</small></span>
+              <input id="hHouse" type="text" autocomplete="off" data-key="house" />
+            </label>
+            <label class="field">
+              <span class="lab">Other household details <small>(optional) अन्य विवरण</small></span>
+              <input id="hExtra" type="text" autocomplete="off" placeholder="Building name, floor, landmark, ration card no." data-key="extra" />
+            </label>
+            <label class="field">
+              <span class="lab">Census day used for ages <small>संदर्भ तिथि</small></span>
+              <select id="hRefDate">
+                <option value="2027-01-05">5 Jan 2027 (Goa, UP, Punjab, Uttarakhand)</option>
+                <option value="2027-03-01">1 Mar 2027 (other States and UTs)</option>
+                <option value="today">Today (just for preparing answers)</option>
+              </select>
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <section class="card se-card" id="seCard">
+        <div class="card-head static">
+          <span>
+            <span class="step">Step 2</span>
+            <strong>Already filled online? (self-enumeration)</strong>
+          </span>
+        </div>
+        <div class="card-body">
+          <p class="note">If the family already did self-enumeration, this is what the officer needs. It is printed on every sheet and can be shared on its own.</p>
+          <label class="toggle se-toggle">
+            <input type="checkbox" id="hSeDone" />
+            <span><strong>Self-enumeration is done</strong><small>SE ID received on se.census.gov.in</small></span>
+          </label>
+          <div class="grid">
+            <label class="field">
+              <span class="lab">Head of household <small>मुखिया का नाम</small></span>
+              <input id="hHead" type="text" autocomplete="off" placeholder="Name of the head" data-key="head" />
+            </label>
+            <label class="field">
+              <span class="lab">Mobile number <small>मोबाइल नंबर (पहले चरण वाला)</small></span>
+              <input id="hMobile" type="tel" inputmode="numeric" autocomplete="tel" placeholder="10 digits" data-key="mobile" />
+            </label>
+            <label class="field" id="seIdField">
+              <span class="lab">SE ID <small>स्व-गणना आईडी</small></span>
+              <input id="hSeId" type="text" autocomplete="off" placeholder="11 digits, starts with P" data-key="seId" />
+            </label>
+          </div>
+          <div class="se-share" id="seShareBox">
+            <button class="btn" id="btnShareSe" type="button">Share SE details</button>
+            <span class="tiny" id="seShareHint">Sends only the SE ID, head's name and mobile — no family answers.</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="card people">
+        <div class="people-head">
+          <div>
+            <span class="step">Step 3</span>
+            <strong>People living in this house</strong>
+            <p class="note">One person at a time. The first is usually the head of the household.</p>
+          </div>
+          <button class="btn primary" id="addPerson">+ Add person</button>
+        </div>
+        <div class="tabs" id="personTabs" role="tablist"></div>
+        <div id="personCard"></div>
+        <div class="person-nav">
+          <button class="btn ghost" id="prevPerson">‹ Previous person</button>
+          <button class="btn primary" id="nextPerson">Next person ›</button>
+        </div>
+        <button class="btn danger-quiet" id="removePerson">Remove this person</button>
+      </section>
+
+      <section class="card" id="enumCard">
+        <button class="card-head" id="enumToggle" aria-expanded="false">
+          <span>
+            <span class="step">Step 4</span>
+            <strong>Enumerator / house-listing fields</strong>
+          </span>
+          <span class="chev" aria-hidden="true">▾</span>
+        </button>
+        <div class="card-body collapsed" id="enumBody">
+          <p class="note">The extra items the enumerator's app asks for. The enumerator can write them on the printed sheet first, then type them into the portal. Anything you are unsure of, leave blank.</p>
+          <label class="toggle se-toggle" id="hloDoneToggle">
+            <input type="checkbox" id="hloDone" />
+            <span><strong>House-listing (HLO) is already done in the portal</strong><small>Skips these fields. The printed sheet still keeps 4 lines to write by hand: HLO serial no., census house no., enumerator name and date of visit.</small></span>
+          </label>
+          <div class="grid" id="enumGrid"></div>
+        </div>
+      </section>
+
+    </div>
+
+    <aside class="pane preview">
+      <div class="preview-head">
+        <div>
+          <span class="step">Step 5</span>
+          <strong>Check &amp; download</strong>
+          <p class="note" id="sheetMeta">A4 landscape · all 40 questions</p>
+        </div>
+        <button class="btn ghost" id="refreshPreview">Show sheet</button>
+      </div>
+
+      <div class="options">
+        <label class="toggle">
+          <input type="checkbox" id="optFullIds" />
+          <span>Print full ID numbers <small>Aadhaar, voter ID, passport</small></span>
+        </label>
+        <label class="toggle">
+          <input type="checkbox" id="optHindi" checked />
+          <span>Show Hindi under each question <small>हिंदी</small></span>
+        </label>
+        <label class="toggle">
+          <input type="checkbox" id="optBlank" />
+          <span>Blank sheet to fill by hand <small>Empty columns — none of the saved answers are printed</small></span>
+        </label>
+        <label class="opt-row is-hidden" id="blankColsRow">
+          <span>Columns on the blank sheet</span>
+          <select id="optBlankCols">
+            <option value="1">1 person</option>
+            <option value="2">2 people</option>
+            <option value="3">3 people</option>
+            <option value="4" selected>4 people</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="export-grid">
+        <button class="btn primary big" id="btnPdf">Download A4 PDF</button>
+        <button class="btn" id="btnPrint">Print</button>
+        <button class="btn" id="btnShare">Share to officer</button>
+        <button class="btn" id="btnJpg">Download images</button>
+      </div>
+      <p class="tiny" id="shareHint">On Android you can send the PDF straight to the enumerator on WhatsApp. On a computer, “Share” saves a file to send yourself.</p>
+
+      <p class="legend"><span class="dot-red"></span>Red answers on the sheet mean <strong>correction needed (officer)</strong> — tap the small <strong>!</strong> beside any question to mark it.</p>
+
+      <div id="previewRoot" class="preview-root">
+        <p class="empty">Fill the details, then tap <strong>Show sheet</strong> to see the A4 pages.</p>
+      </div>
+    </aside>
+  </div>
+</main>
+
+<footer class="foot">
+  <p>Not an official Census form. Answers count only on <a href="https://se.census.gov.in/" target="_blank" rel="noopener">se.census.gov.in</a> during your state's self-enumeration days, or when you give them to the enumerator.</p>
+  <p>Everything stays in this browser. <button class="link" id="clearAll">Clear everything</button></p>
+</footer>
+
+<div id="printRoot" class="print-root" aria-hidden="true"></div>
+
+<script src="data.js"></script>
+<script src="sheet.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,901 @@
+/* Census 2027 Family Answer Sheet — form logic.
+   All answers stay in this browser (localStorage). Nothing is uploaded. */
+(function () {
+  "use strict";
+  const C = window.CENSUS;
+  const SHEET = window.CENSUS_SHEET;
+  const LS_KEY = "census2027.sheet.v2";
+  const $ = (sel, root) => (root || document).querySelector(sel);
+
+  const esc = (v) =>
+    String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[c]));
+
+  /* ---------- model ---------- */
+  let uid = 0;
+  function newPerson(relation) {
+    return {
+      id: "p" + Date.now().toString(36) + (++uid),
+      name: "", relation: relation || "", sex: "", dob: "", age: "",
+      marital: "", ageAtMarriage: "", spouseName: "",
+      nationality: "", nationalityOther: "", religion: "", religionOther: "",
+      casteCategory: "", caste: "", fatherName: "", motherName: "",
+      disabilities: [], disabilityOther: "", motherTongue: "", motherTongueOther: "",
+      otherLanguages: [], literate: "", digitalLiteracy: [], attending: "",
+      education: "", stream: "", worked: "", activity: "", occupation: "",
+      industry: "", workerClass: "", nonEconomic: "", seeking: "", travel: "",
+      birthPlaceType: "", birthPlaceVillage: "", birthDistrict: "", birthState: "",
+      lastResidence: "", lastResidencePlace: "", lastResidenceState: "",
+      migrationReason: "", stayYears: "", sinceBirth: false, permanentAddress: "",
+      childrenSurviving: "", childrenEverBorn: "", childrenLastYear: "",
+      covidPlace: "", bankAccounts: "",
+      mobileNo: "", aadhaarNo: "", voterIdNo: "", passportNo: "",
+      drivingLicence: "", flags: {}
+    };
+  }
+
+  const EMPTY_HOUSEHOLD = {
+    state: "", district: "", subDistrict: "", village: "", house: "",
+    head: "", mobile: "", seId: "", seDone: false, refDate: "today", extra: "",
+    hloDone: false, flags: {}, hlo: {}
+  };
+
+  let state = load();
+
+  function load() {
+    try {
+      const raw = localStorage.getItem(LS_KEY);
+      if (raw) {
+        const s = JSON.parse(raw);
+        if (s && Array.isArray(s.persons) && s.persons.length) {
+          s.household = Object.assign({}, EMPTY_HOUSEHOLD, s.household || {});
+          s.household.flags = Object.assign({}, s.household.flags || {});
+          s.household.hlo = Object.assign({}, s.household.hlo || {});
+          s.persons = s.persons.map((p) => Object.assign(newPerson(), p));
+          s.persons.forEach((p) => { p.flags = p.flags || {}; });
+          if (!s.persons.some((p) => p.id === s.activeId)) s.activeId = s.persons[0].id;
+          return s;
+        }
+      }
+    } catch (e) { /* start fresh */ }
+    const first = newPerson("Head of household");
+    return {
+      household: Object.assign({}, EMPTY_HOUSEHOLD, { flags: {}, hlo: {} }),
+      persons: [first], activeId: first.id
+    };
+  }
+
+  let saveTimer = null;
+  function save() {
+    const badge = $("#saveState");
+    badge.textContent = "Saving…";
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      try {
+        localStorage.setItem(LS_KEY, JSON.stringify(state));
+        badge.textContent = "Saved on this phone";
+      } catch (e) {
+        badge.textContent = "Could not save — storage is full";
+      }
+    }, 350);
+  }
+
+  const active = () => state.persons.find((p) => p.id === state.activeId) || state.persons[0];
+
+  /* ---------- dates ---------- */
+  function refISO() {
+    const r = state.household.refDate;
+    if (r === "today") {
+      const d = new Date();
+      return d.toISOString().slice(0, 10);
+    }
+    return r || "2027-03-01";
+  }
+  function ageFrom(dob, ref) {
+    if (!dob) return "";
+    const b = new Date(dob + "T00:00:00");
+    const r = new Date(ref + "T00:00:00");
+    if (isNaN(b.getTime()) || isNaN(r.getTime()) || b > r) return "";
+    let a = r.getFullYear() - b.getFullYear();
+    const m = r.getMonth() - b.getMonth();
+    if (m < 0 || (m === 0 && r.getDate() < b.getDate())) a--;
+    return a < 0 ? "" : String(a);
+  }
+
+  function banner() {
+    const el = $("#dateBanner");
+    const h = state.household;
+    const d = C.stateDates(h.state);
+    if (!h.state) {
+      el.innerHTML =
+        '<span class="banner-title">Choose your State or Union Territory in Step 1</span>' +
+        "Then this bar shows your self-enumeration days, when the enumerator visits, and the census day used for ages." +
+        '<span class="banner-note">Dates from the Registrar General\'s notifications of 5 Sep 2026 and 30 Oct 2026.</span>';
+      return;
+    }
+    const title = d.group === "A" || d.group === "B"
+      ? esc(h.state) + " · self-enumeration " + esc(d.se)
+      : esc(h.state) + " · " + esc(d.se);
+    el.innerHTML =
+      '<span class="banner-title">' + title + "</span>" +
+      "Enumerator visits <b>" + esc(d.enumerator) + "</b> · revisional round " + esc(d.revisional) +
+      " · ages counted on <b>" + esc(d.ref) + "</b>" +
+      '<span class="banner-note">' +
+      (d.note ? esc(d.note) + " " : "") +
+      "Self-enumeration happens on se.census.gov.in during those days." +
+      "</span>";
+  }
+
+  /* ---------- field helpers ---------- */
+  function wrap(show, inner, tag) {
+    return '<' + (tag || "label") + ' class="field"' + (show ? ' data-show="' + show + '"' : "") + ">" + inner + "</" + (tag || "label") + ">";
+  }
+  function lab(label, hi) {
+    return '<span class="lab">' + esc(label) + (hi ? "<small>" + esc(hi) + "</small>" : "") + "</span>";
+  }
+  function optionsHTML(opts, selected, placeholder) {
+    let s = '<option value="">' + esc(placeholder || "— choose —") + "</option>";
+    opts.forEach((o) => {
+      s += '<option value="' + esc(o) + '"' + (o === selected ? " selected" : "") + ">" + esc(o) + "</option>";
+    });
+    return s;
+  }
+  function sel(label, hi, key, p, opts, o) {
+    o = o || {};
+    return wrap(o.show, lab(label, hi) +
+      '<select data-key="' + key + '"' + (o.id ? ' id="' + o.id + '"' : "") + ">" +
+      optionsHTML(opts, p[key], o.placeholder) + "</select>");
+  }
+  function txt(label, hi, key, p, o) {
+    o = o || {};
+    return wrap(o.show, lab(label, hi) +
+      '<input data-key="' + key + '" type="' + (o.type || "text") + '"' +
+      (o.type === "number" || o.type === "tel" ? ' inputmode="numeric"' : "") +
+      (o.type === "date" ? ' inputmode="numeric"' : "") +
+      ' autocomplete="off" value="' + esc(p[key]) + '"' +
+      (o.placeholder ? ' placeholder="' + esc(o.placeholder) + '"' : "") +
+      (o.list ? ' list="' + o.list + '"' : "") +
+      (o.max ? ' min="0" max="' + o.max + '"' : "") + ">" +
+      (o.hint ? '<span class="inline-note">' + o.hint + "</span>" : ""));
+  }
+  function area(label, hi, key, p, o) {
+    o = o || {};
+    return wrap(o.show, lab(label, hi) +
+      '<textarea data-key="' + key + '" rows="2" placeholder="' + esc(o.placeholder || "") + '">' +
+      esc(p[key]) + "</textarea>");
+  }
+  function radios(label, hi, key, p, opts, o) {
+    o = o || {};
+    const name = "r" + p.id + key;
+    let inner = lab(label, hi) + '<div class="radios">';
+    opts.forEach((v) => {
+      inner += '<label class="' + (p[key] === v ? "on" : "") + '"><input type="radio" name="' + name +
+        '" data-key="' + key + '" value="' + esc(v) + '"' + (p[key] === v ? " checked" : "") + "> " + esc(v) + "</label>";
+    });
+    return wrap(o.show, inner, "div");
+  }
+  function checks(label, hi, key, p, opts, o) {
+    o = o || {};
+    const arr = Array.isArray(p[key]) ? p[key] : [];
+    let inner = lab(label, hi) + '<div class="checks">';
+    opts.forEach((v) => {
+      const on = arr.indexOf(v) !== -1;
+      inner += '<label class="' + (on ? "on" : "") + '"><input type="checkbox" data-key="' + key +
+        '" data-kind="multi" value="' + esc(v) + '"' + (on ? " checked" : "") + "> " + esc(v) + "</label>";
+    });
+    inner += "</div>";
+    return wrap(o.show, inner, "div");
+  }
+
+  /* ---------- person form ---------- */
+  function idBlock(p, kind) {
+    const q = C.ID_KINDS.find((k) => k.key === kind);
+    if (kind === "drivingLicence") {
+      return radios(q.label + " (Q" + q.n + ")", "", "drivingLicence", p,
+        ["Yes, available", "No", "Not yet applied"]);
+    }
+    return txt(q.label + " (Q" + q.n + ")", "यदि उपलब्ध हो",
+      kind + "No", p, { placeholder: kind === "aadhaar" ? "12 digits" : kind === "mobile" ? "10 digits" : "Number", max: "", hint: "" });
+  }
+
+  function personFormHTML(p) {
+    const s = [];
+    s.push('<section class="section"><h3>Who they are · Q1–7</h3><div class="grid">');
+    s.push(txt("Name of the person (Q1)", "व्यक्ति का नाम", "name", p, { placeholder: "Full name" }));
+    s.push(sel("Relationship to head (Q2)", "मुखिया से संबंध", "relation", p, C.RELATIONS));
+    s.push(radios("Sex (Q3)", "लिंग", "sex", p, C.SEX));
+    s.push(txt("Date of birth (Q4)", "जन्म तिथि", "dob", p, { type: "date" }) +
+      '<span class="inline-note" data-agehint></span>');
+    s.push(txt("Age in completed years (Q4)", "पूर्ण वर्षों में आयु", "age", p, { type: "number", max: 130, hint: "Filled from the date of birth — you can correct it." }));
+    s.push(sel("Current marital status (Q5)", "वर्तमान वैवाहिक स्थिति", "marital", p, C.MARITAL));
+    s.push(txt("Age at marriage (Q6)", "विवाह के समय आयु", "ageAtMarriage", p, { type: "number", max: 130, show: "everMarried" }));
+    s.push(txt("Spouse name (Q7)", "पति/पत्नी का नाम", "spouseName", p, { show: "everMarried" }));
+    s.push("</div></section>");
+
+    s.push('<section class="section"><h3>Identity &amp; background · Q8–12</h3><div class="grid">');
+    s.push(sel("Nationality as declared (Q8)", "घोषित राष्ट्रीयता", "nationality", p, C.NATIONALITY));
+    s.push(txt("Other country (Q8)", "अन्य देश", "nationalityOther", p, { show: "nationalityOther" }));
+    s.push(sel("Religion (Q9)", "धर्म", "religion", p, C.RELIGION));
+    s.push(txt("Other religion, please write (Q9)", "अन्य धर्म", "religionOther", p, { show: "religionOther" }));
+    s.push(sel("SC / ST / Caste (Q10)", "अ.जा. / अ.ज.जा. / जाति", "casteCategory", p, C.CASTE_CATEGORY));
+    s.push(txt("Caste / community name (Q10)", "जाति / समुदाय का नाम", "caste", p, { show: "casteName", placeholder: "As written in your documents" }));
+    s.push(txt("Father's particulars — name (Q11)", "पिता का नाम", "fatherName", p));
+    s.push(txt("Mother's particulars — name (Q12)", "माता का नाम", "motherName", p));
+    s.push("</div></section>");
+
+    s.push('<section class="section"><h3>Disability &amp; languages · Q13–14</h3><div class="grid">');
+    s.push(checks("Disability — tick all that apply (Q13)", "निःशक्तता", "disabilities", p, C.DISABILITIES));
+    s.push(txt("Any other disability (Q13)", "अन्य निःशक्तता", "disabilityOther", p, { show: "disabilityOther" }));
+    s.push(sel("Mother tongue (Q14)", "मातृभाषा", "motherTongue", p, C.LANGUAGES));
+    s.push(txt("Other mother tongue (Q14)", "अन्य मातृभाषा", "motherTongueOther", p, { show: "langOther" }));
+    s.push(checks("Other languages known (Q14)", "अन्य भाषाएँ", "otherLanguages", p, C.LANGUAGES));
+    s.push("</div></section>");
+
+    s.push('<section class="section"><h3>Education · Q15–17</h3><div class="grid">');
+    s.push(radios("Literacy (Q15)", "साक्षरता", "literate", p, C.LITERACY));
+    s.push(checks("Digital literacy (Q15)", "डिजिटल साक्षरता", "digitalLiteracy", p, C.DIGITAL_LITERACY));
+    s.push(radios("Attending an educational institution? (Q16)", "शैक्षणिक संस्थान में शिक्षा", "attending", p, C.ATTENDING));
+    s.push(sel("Highest educational level (Q17)", "उच्चतम शैक्षिक स्तर", "education", p, C.EDUCATION));
+    s.push(sel("Stream / discipline (Q17)", "संकाय / विषय", "stream", p, C.STREAM, { show: "eduStream" }));
+    s.push("</div></section>");
+
+    s.push('<section class="section"><h3>Work · Q18–25</h3><div class="grid">');
+    s.push(radios("Worked any time during the last year? (Q18)", "पिछले वर्ष काम किया", "worked", p, ["Yes", "No"]));
+    s.push(sel("Category of economic activity (Q19)", "आर्थिक कार्यकलाप की श्रेणी", "activity", p, C.ACTIVITY, { show: "workedYes" }));
+    s.push(txt("Occupation (Q20)", "व्यवसाय", "occupation", p, { show: "workedYes", placeholder: "e.g. farmer, teacher, tailor", list: "occ-groups" }));
+    s.push(txt("Industry, trade or service (Q21)", "उद्योग / व्यापार / सेवा", "industry", p, { show: "workedYes", placeholder: "e.g. paddy farming, primary school" }));
+    s.push(sel("Class of worker (Q22)", "कर्मी का वर्ग", "workerClass", p, C.WORKER_CLASS, { show: "workedYes" }));
+    s.push(sel("Non-economic activity (Q23)", "गैर-आर्थिक कार्यकलाप", "nonEconomic", p, C.NON_ECONOMIC, { show: "workedNo" }));
+    s.push(sel("Seeking or available for work (Q24)", "काम की खोज में / उपलब्ध", "seeking", p, C.SEEKING, { show: "workedNo" }));
+    s.push(sel("Travel to place of work (Q25)", "कार्यस्थल तक की यात्रा", "travel", p, C.TRAVEL, { show: "workedYes" }));
+    s.push("</div></section>");
+
+    s.push('<section class="section"><h3>Migration &amp; address · Q26–30</h3><div class="grid">');
+    s.push(sel("Birth place (Q26)", "जन्म स्थान", "birthPlaceType", p, C.BIRTH_PLACE_TYPE));
+    s.push(txt("Birth place — village / town (Q26)", "जन्म स्थान — गाँव / नगर", "birthPlaceVillage", p, { show: "bornElsewhere" }));
+    s.push(txt("Birth place — district (Q26)", "ज़िला", "birthDistrict", p, { show: "bornElsewhere" }));
+    s.push(sel("Birth place — State / UT (Q26)", "राज्य", "birthState", p, C.STATES, { show: "bornElsewhere" }));
+    s.push(sel("Place of last residence (Q27)", "पूर्व निवास स्थान", "lastResidence", p, C.LAST_RESIDENCE));
+    s.push(txt("Last residence — village / town (Q27)", "गाँव / नगर", "lastResidencePlace", p, { show: "moved" }));
+    s.push(sel("Last residence — State / UT (Q27)", "राज्य", "lastResidenceState", p, C.STATES, { show: "moved" }));
+    s.push(sel("Reason for migration (Q28)", "स्थान परिवर्तन का कारण", "migrationReason", p, C.MIGRATION_REASON, { show: "moved" }));
+    s.push(txt("Duration of stay here, in years (Q29)", "निवास की अवधि (वर्ष)", "stayYears", p, { type: "number", max: 130, show: "moved", hint: "Less than one year → 00" }));
+    s.push(area("Permanent residential address (Q30)", "स्थायी निवास पता", "permanentAddress", p, { placeholder: "House, street, village/town, district, State, PIN" }));
+    s.push("</div></section>");
+
+    s.push('<section class="section"><h3>Children · Q31–33 <small>(women only)</small></h3><div class="grid">');
+    s.push(txt("Children surviving at present (Q31)", "वर्तमान में जीवित बच्चे", "childrenSurviving", p, { type: "number", max: 40, show: "womanEverMarried" }));
+    s.push(txt("Children ever born alive (Q32)", "कभी भी जीवित पैदा हुए बच्चे", "childrenEverBorn", p, { type: "number", max: 40, show: "womanEverMarried" }));
+    s.push(txt("Children born alive in the last one year (Q33)", "पिछले एक वर्ष में जीवित जन्म", "childrenLastYear", p, { type: "number", max: 10, show: "womanNowMarried" }));
+    s.push('<span class="inline-note" data-childwarn></span>');
+    s.push("</div></section>");
+
+    s.push('<section class="section"><h3>Other particulars · Q34–40</h3><div class="grid">');
+    s.push(sel("Place of Covid-19 vaccination (Q34)", "कोविड-19 टीकाकरण का स्थान", "covidPlace", p, C.COVID_PLACE));
+    s.push(txt("Total number of bank accounts (Q35)", "बैंक खातों की संख्या", "bankAccounts", p, { type: "number", max: 30, placeholder: "0 if none" }));
+    s.push(idBlock(p, "mobile"));
+    s.push(idBlock(p, "aadhaar"));
+    s.push(idBlock(p, "voterId"));
+    s.push(idBlock(p, "passport"));
+    s.push(idBlock(p, "drivingLicence"));
+    s.push("</div></section>");
+
+    return s.join("");
+  }
+
+  /* ---------- show / hide rules ---------- */
+  const everMarried = (p) => !!p.marital && p.marital !== "Never married";
+  const PREDICATES = {
+    everMarried,
+    womanEverMarried: (p) => p.sex === "Female" && everMarried(p),
+    womanNowMarried: (p) => p.sex === "Female" && p.marital === "Currently married",
+    workedYes: (p) => p.worked === "Yes",
+    workedNo: (p) => p.worked === "No",
+    moved: (p) => p.lastResidence && p.lastResidence !== "Same as birth place" && p.lastResidence !== "Same village / town",
+    bornElsewhere: (p) => !!p.birthPlaceType && p.birthPlaceType !== "This village / town",
+    nationalityOther: (p) => p.nationality === "Other country",
+    religionOther: (p) => p.religion === "Other religions and persuasions",
+    casteName: (p) => !!p.casteCategory,
+    disabilityOther: (p) => Array.isArray(p.disabilities) && p.disabilities.indexOf("Any other") !== -1,
+    langOther: (p) => p.motherTongue === "Other language",
+    eduStream: (p) => !!p.education && p.education !== "Below primary" && p.education !== "Primary"
+  };
+
+  function refreshDerived(p, card) {
+    const hint = $("[data-agehint]", card);
+    if (hint) {
+      const ref = refISO();
+      const age = p.dob ? ageFrom(p.dob, ref) : "";
+      hint.textContent = p.dob
+        ? "On " + ref.split("-").reverse().join("-") + " the person is " + (age || "—") + " completed years."
+        : "Choose the date, then age is filled in.";
+    }
+    card.querySelectorAll("[data-show]").forEach((el) => {
+      const rule = PREDICATES[el.getAttribute("data-show")];
+      el.classList.toggle("is-hidden", !(rule && rule(p)));
+    });
+    const warn = $("[data-childwarn]", card);
+    if (warn) {
+      const s = Number(p.childrenSurviving), e = Number(p.childrenEverBorn);
+      if (p.childrenSurviving !== "" && p.childrenEverBorn !== "" && s > e) {
+        warn.className = "inline-note warn";
+        warn.textContent = "Children surviving cannot be more than children ever born.";
+      } else {
+        warn.className = "inline-note";
+        warn.textContent = "Stillbirths, adopted children and the husband's children from an earlier marriage are not counted.";
+      }
+    }
+  }
+
+  /* ---------- tabs ---------- */
+  function renderTabs() {
+    const box = $("#personTabs");
+    box.innerHTML = state.persons.map((p, i) => {
+      const sub = (p.sex ? p.sex : "Person") + (p.relation && i === 0 ? " · head" : "");
+      return '<button class="tab" role="tab" data-person="' + p.id + '" aria-selected="' +
+        (p.id === state.activeId ? "true" : "false") + '">' +
+        "<b>" + esc(p.name || "Person " + (i + 1)) + "</b><span>" + esc(sub) + "</span></button>";
+    }).join("");
+  }
+
+  let cardEl = null;
+  function renderPerson() {
+    const p = active();
+    const card = document.createElement("div");
+    card.id = "personForm";
+    card.innerHTML = personFormHTML(p);
+    cardEl = card;
+    const host = $("#personCard");
+    host.innerHTML = "";
+    host.appendChild(card);
+    card.querySelectorAll(".checks input:checked, .radios input:checked").forEach((input) => {
+      input.parentElement.classList.add("on");
+    });
+    attachFlags(card, p.flags);
+    refreshDerived(p, card);
+    renderTabs();
+  }
+
+  /* ---------- red “correction needed” marks ---------- */
+  function attachFlags(root, flags) {
+    if (!root || !flags) return;
+    root.querySelectorAll(".field").forEach((field) => {
+      const keyEl = field.querySelector("[data-key],[data-enum]");
+      if (!keyEl) return;
+      const key = keyEl.getAttribute("data-key") || keyEl.getAttribute("data-enum");
+      if (!key) return;
+      let btn = field.querySelector(".flagbtn");
+      if (!btn) {
+        btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "flagbtn";
+        btn.textContent = "!";
+        btn.title = "Mark this answer red — correction needed (officer)";
+        btn.setAttribute("aria-label", "Mark for correction");
+        (field.querySelector(".lab") || field).appendChild(btn);
+      }
+      const sync = () => {
+        const on = !!flags[key];
+        btn.classList.toggle("on", on);
+        field.classList.toggle("flagged", on);
+        btn.setAttribute("aria-pressed", on ? "true" : "false");
+      };
+      btn.onclick = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (flags[key]) delete flags[key];
+        else flags[key] = true;
+        sync();
+        save();
+        markSheetStale();
+      };
+      sync();
+    });
+  }
+
+  /* ---------- inputs ---------- */
+  function onFieldChange(e) {
+    const el = e.target;
+    const key = el.getAttribute("data-key");
+    if (!key) return;
+    const p = active();
+    if (el.type === "checkbox" && el.getAttribute("data-kind") === "multi") {
+      const arr = Array.isArray(p[key]) ? p[key].slice() : [];
+      const v = el.value;
+      const i = arr.indexOf(v);
+      if (el.checked && i === -1) arr.push(v);
+      if (!el.checked && i !== -1) arr.splice(i, 1);
+      p[key] = arr;
+    } else if (el.type === "checkbox") {
+      p[key] = el.checked;
+    } else if (el.type === "radio") {
+      p[key] = el.value;
+      el.closest(".radios").querySelectorAll("label").forEach((l) => {
+        l.classList.toggle("on", l.contains(el) || l.querySelector("input").checked);
+      });
+    } else {
+      p[key] = el.value;
+    }
+    if (el.type === "checkbox" || el.type === "radio") {
+      const label = el.closest("label");
+      if (label) label.classList.toggle("on", el.checked);
+    }
+    if (key === "dob") {
+      const calc = ageFrom(p.dob, refISO());
+      if (calc) {
+        p.age = calc;
+        const ageInput = cardEl && cardEl.querySelector('[data-key="age"]');
+        if (ageInput) ageInput.value = calc;
+      }
+      if (el.value === "") p.age = p.age;
+    }
+    save();
+    if (cardEl) refreshDerived(p, cardEl);
+    if (el.type === "radio" || key === "sex" || key === "name") renderTabs();
+    markSheetStale();
+  }
+
+  /* ---------- household ---------- */
+  function bindHousehold() {
+    const h = state.household;
+    const stateSel = $("#hState");
+    stateSel.innerHTML = optionsHTML(C.STATES, h.state, "— choose your State / UT —");
+    const refSel = $("#hRefDate");
+    refSel.value = h.refDate;
+    const fields = {
+      hDistrict: "district", hSubDistrict: "subDistrict", hVillage: "village",
+      hHouse: "house", hExtra: "extra", hHead: "head", hMobile: "mobile", hSeId: "seId"
+    };
+    Object.keys(fields).forEach((id) => {
+      const el = document.getElementById(id);
+      el.value = h[fields[id]] || "";
+    });
+    stateSel.addEventListener("change", () => {
+      h.state = stateSel.value;
+      const d = C.stateDates(h.state);
+      if (h.state && d.refIso) {
+        h.refDate = d.refIso;
+        $("#hRefDate").value = d.refIso;
+      }
+      banner();
+      save();
+      markSheetStale();
+      if (cardEl) refreshDerived(active(), cardEl);
+    });
+    refSel.addEventListener("change", () => {
+      h.refDate = refSel.value;
+      banner();
+      save();
+      markSheetStale();
+      state.persons.forEach((p) => {
+        const calc = ageFrom(p.dob, refISO());
+        if (calc) p.age = calc;
+      });
+      if (cardEl) {
+        const ageInput = cardEl.querySelector('[data-key="age"]');
+        if (ageInput && active().age) ageInput.value = active().age;
+        refreshDerived(active(), cardEl);
+      }
+    });
+    Object.keys(fields).forEach((id) => {
+      document.getElementById(id).addEventListener("input", (e) => {
+        h[fields[id]] = e.target.value;
+        save();
+        markSheetStale();
+      });
+    });
+
+    const seDone = $("#hSeDone");
+    seDone.checked = !!h.seDone;
+    const syncSe = () => {
+      $("#seIdField").classList.toggle("is-optional", !h.seDone);
+      $("#seShareBox").classList.toggle("is-hidden", !h.seDone);
+      seDone.closest(".toggle").classList.toggle("on", !!h.seDone);
+    };
+    seDone.addEventListener("change", () => {
+      h.seDone = seDone.checked;
+      syncSe();
+      save();
+      markSheetStale();
+    });
+    syncSe();
+    $("#btnShareSe").addEventListener("click", shareSE);
+
+    $("#householdToggle").addEventListener("click", () => {
+      const body = $("#householdBody");
+      const btn = $("#householdToggle");
+      const collapsed = body.classList.toggle("collapsed");
+      btn.setAttribute("aria-expanded", collapsed ? "false" : "true");
+    });
+  }
+
+  /* ---------- people actions ---------- */
+  function goToPerson(id) {
+    state.activeId = id;
+    renderPerson();
+    save();
+    markSheetStale();
+    const tab = $('.tab[data-person="' + id + '"]');
+    if (tab) tab.scrollIntoView({ block: "nearest", inline: "center" });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function addPerson() {
+    const p = newPerson();
+    state.persons.push(p);
+    state.activeId = p.id;
+    renderPerson();
+    save();
+    markSheetStale();
+  }
+
+  function bindPeople() {
+    $("#personTabs").addEventListener("click", (e) => {
+      const tab = e.target.closest(".tab");
+      if (tab) goToPerson(tab.getAttribute("data-person"));
+    });
+    $("#addPerson").addEventListener("click", addPerson);
+    $("#nextPerson").addEventListener("click", () => {
+      const i = state.persons.findIndex((p) => p.id === state.activeId);
+      if (i === state.persons.length - 1) addPerson();
+      else goToPerson(state.persons[i + 1].id);
+    });
+    $("#prevPerson").addEventListener("click", () => {
+      const i = state.persons.findIndex((p) => p.id === state.activeId);
+      if (i > 0) goToPerson(state.persons[i - 1].id);
+      else window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+    $("#removePerson").addEventListener("click", () => {
+      if (state.persons.length === 1) {
+        if (!confirm("This is the only person. Clear all answers instead?")) return;
+        state.persons = [newPerson("Head of household")];
+        state.activeId = state.persons[0].id;
+      } else {
+        const p = active();
+        if (!confirm("Remove " + (p.name || "this person") + " from the sheet?")) return;
+        const i = state.persons.indexOf(p);
+        state.persons.splice(i, 1);
+        state.activeId = state.persons[Math.max(0, i - 1)].id;
+      }
+      renderPerson();
+      save();
+      markSheetStale();
+    });
+  }
+
+  /* ---------- enumerator / house-listing block ---------- */
+  function renderEnumBlock() {
+    const h = state.household;
+    const grid = $("#enumGrid");
+    const done = $("#hloDone");
+    done.checked = !!h.hloDone;
+    $("#hloDoneToggle").classList.toggle("on", !!h.hloDone);
+    grid.classList.toggle("is-hidden", !!h.hloDone);
+    grid.innerHTML = C.HLO_FIELDS.map((f) => {
+      const val = h.hlo[f.key];
+      if (f.multi) {
+        const arr = Array.isArray(val) ? val : [];
+        let inner = lab(f.label, f.hi) + '<div class="checks">';
+        f.multi.forEach((v) => {
+          const on = arr.indexOf(v) !== -1;
+          inner += '<label class="' + (on ? "on" : "") + '"><input type="checkbox" data-enum="' + f.key +
+            '" data-kind="multi" value="' + esc(v) + '"' + (on ? " checked" : "") + "> " + esc(v) + "</label>";
+        });
+        return wrap("", inner + "</div>", "div");
+      }
+      if (f.options) {
+        return wrap("", lab(f.label, f.hi) +
+          '<select data-enum="' + f.key + '">' + optionsHTML(f.options, val, "— choose —") + "</select>");
+      }
+      return wrap("", lab(f.label, f.hi) +
+        '<input data-enum="' + f.key + '" type="' + (f.type || "text") + '"' +
+        (f.type === "number" || f.type === "date" ? ' inputmode="numeric"' : "") +
+        ' autocomplete="off" value="' + esc(val == null ? "" : val) + '"' +
+        (f.placeholder ? ' placeholder="' + esc(f.placeholder) + '"' : "") + ">");
+    }).join("");
+    attachFlags(grid, h.flags);
+  }
+
+  function bindEnumBlock() {
+    $("#enumToggle").addEventListener("click", () => {
+      const body = $("#enumBody");
+      const btn = $("#enumToggle");
+      const collapsed = body.classList.toggle("collapsed");
+      btn.setAttribute("aria-expanded", collapsed ? "false" : "true");
+    });
+    $("#hloDone").addEventListener("change", (e) => {
+      state.household.hloDone = e.target.checked;
+      $("#hloDoneToggle").classList.toggle("on", e.target.checked);
+      $("#enumGrid").classList.toggle("is-hidden", e.target.checked);
+      save();
+      markSheetStale();
+    });
+    const grid = $("#enumGrid");
+    const onEnum = (e) => {
+      const el = e.target;
+      const key = el.getAttribute && el.getAttribute("data-enum");
+      if (!key) return;
+      const h = state.household;
+      h.hlo = h.hlo || {};
+      if (el.type === "checkbox") {
+        const arr = Array.isArray(h.hlo[key]) ? h.hlo[key].slice() : [];
+        const i = arr.indexOf(el.value);
+        if (el.checked && i === -1) arr.push(el.value);
+        if (!el.checked && i !== -1) arr.splice(i, 1);
+        h.hlo[key] = arr;
+        const label = el.closest("label");
+        if (label) label.classList.toggle("on", el.checked);
+      } else {
+        h.hlo[key] = el.value;
+      }
+      save();
+      markSheetStale();
+    };
+    grid.addEventListener("input", onEnum);
+    grid.addEventListener("change", onEnum);
+  }
+
+  /* ---------- share just the SE details ---------- */
+  function seText() {
+    const h = state.household;
+    const lines = [
+      "Census 2027 — self-enumeration done",
+      "Head of household: " + (h.head || "—"),
+      "Mobile: " + (h.mobile || "—"),
+      "SE ID: " + (h.seId || "—")
+    ];
+    if (h.state) lines.push("State: " + h.state);
+    if (h.district) lines.push("District: " + h.district);
+    if (h.village) lines.push("Village / town: " + h.village);
+    return lines.join("\n");
+  }
+
+  async function shareSE() {
+    const hint = $("#seShareHint");
+    const text = seText();
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: "Census 2027 SE details", text: text });
+        hint.textContent = "Shared. Give the same SE ID to the enumerator.";
+        return;
+      }
+    } catch (err) {
+      if (err && err.name === "AbortError") return;
+    }
+    const copied = "Copied — paste it in WhatsApp for the officer.";
+    try {
+      await navigator.clipboard.writeText(text);
+      hint.textContent = copied;
+      return;
+    } catch (e) { /* older browsers need the fallback below */ }
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.top = "-1000px";
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand("copy"); } catch (e2) { ok = false; }
+    ta.remove();
+    if (ok) { hint.textContent = copied; return; }
+    let box = document.getElementById("seCopyBox");
+    if (!box) {
+      box = document.createElement("textarea");
+      box.id = "seCopyBox";
+      box.readOnly = true;
+      box.rows = 6;
+      $("#seShareBox").appendChild(box);
+    }
+    box.value = text;
+    box.focus();
+    box.select();
+    hint.textContent = "Select and copy the text below, then send it on WhatsApp.";
+  }
+
+  /* ---------- sheet ---------- */
+  let stale = true;
+  function markSheetStale() {
+    stale = true;
+    const btn = $("#refreshPreview");
+    if (btn) btn.textContent = "Show sheet";
+  }
+  function sheetInput() {
+    return {
+      household: state.household,
+      persons: state.persons,
+      fullIds: $("#optFullIds").checked,
+      hindi: $("#optHindi").checked,
+      blank: $("#optBlank").checked,
+      blankCols: Number($("#optBlankCols").value) || 4,
+      refIso: refISO()
+    };
+  }
+  function updateMeta(pages, persons) {
+    if ($("#optBlank").checked) {
+      const cols = Number($("#optBlankCols").value) || 4;
+      $("#sheetMeta").textContent = "Blank sheet to fill by hand · " + cols +
+        (cols === 1 ? " person column" : " person columns") +
+        " · " + pages + (pages === 1 ? " page" : " pages") + " · A4 landscape";
+      return;
+    }
+    $("#sheetMeta").textContent = persons + (persons === 1 ? " person" : " persons") +
+      " · " + pages + (pages === 1 ? " page" : " pages") + " · A4 landscape";
+  }
+
+  function showPreview() {
+    const input = sheetInput();
+    const out = SHEET.render(input);
+    updateMeta(out.pages, state.persons.length);
+    const root = $("#previewRoot");
+    root.innerHTML = out.canvases.map((c, i) =>
+      '<figure class="page-img"><img alt="Sheet page ' + (i + 1) + '" src="' + c.toDataURL("image/jpeg", 0.9) + '">' +
+      "<figcaption>" + (out.labels[i] || "Page " + (i + 1) + " of " + out.canvases.length) + "</figcaption></figure>").join("");
+    stale = false;
+    $("#refreshPreview").textContent = "Refresh sheet";
+    return out;
+  }
+
+  const slugName = (v) => String(v || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  const idPart = (v) => String(v || "").replace(/[^A-Za-z0-9]+/g, "");
+  /* Every family's file is named the same way so one PDF can be told from
+     another: census-2027_<SE ID>_<mobile>_<head>. Missing parts are skipped. */
+  function fileName(ext) {
+    const h = state.household;
+    const joiner = ext.indexOf(".") > -1 ? "-" : ".";
+    if ($("#optBlank").checked) return "census-2027-blank-sheet" + joiner + ext;
+    const bits = ["census-2027"];
+    if (h.seDone && h.seId) bits.push(idPart(h.seId));
+    if (h.mobile) bits.push(idPart(h.mobile));
+    const name = slugName(h.head);
+    if (name) bits.push(name);
+    if (bits.length === 1) bits.push(h.house ? "house-" + slugName(h.house) : "household");
+    return bits.join("_") + joiner + ext;
+  }
+
+  function download(blob, name) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  }
+
+  function waitForImages(host) {
+    const imgs = Array.from(host.querySelectorAll("img"));
+    return Promise.all(imgs.map((img) => img.decode().catch(() => null)));
+  }
+
+  function bindSheetActions() {
+    $("#optFullIds").addEventListener("change", markSheetStale);
+    $("#optHindi").addEventListener("change", markSheetStale);
+    const syncBlank = () => {
+      const on = $("#optBlank").checked;
+      $("#blankColsRow").classList.toggle("is-hidden", !on);
+      $("#sheetMeta").textContent = on
+        ? "Blank sheet to fill by hand · A4 landscape · all 40 questions"
+        : "A4 landscape · all 40 questions";
+      markSheetStale();
+    };
+    $("#optBlank").addEventListener("change", syncBlank);
+    $("#optBlankCols").addEventListener("change", syncBlank);
+    $("#refreshPreview").addEventListener("click", showPreview);
+
+    $("#btnPdf").addEventListener("click", () => {
+      const out = SHEET.render(sheetInput());
+      const blob = SHEET.toPdf(out.canvases);
+      download(blob, fileName("pdf"));
+    });
+
+    $("#btnPrint").addEventListener("click", () => {
+      const out = SHEET.render(sheetInput());
+      const host = $("#printRoot");
+      host.setAttribute("aria-hidden", "false");
+      host.innerHTML = out.canvases.map((c) =>
+        '<img alt="Census sheet page" src="' + c.toDataURL("image/jpeg", 0.94) + '">').join("");
+      waitForImages(host).then(() => {
+        window.print();
+        setTimeout(() => {
+          host.innerHTML = "";
+          host.setAttribute("aria-hidden", "true");
+        }, 1500);
+      });
+    });
+
+    $("#btnJpg").addEventListener("click", () => {
+      const out = SHEET.render(sheetInput());
+      out.canvases.forEach((c, i) => {
+        c.toBlob((blob) => download(blob, fileName("page-" + (i + 1) + ".jpg")), "image/jpeg", 0.92);
+      });
+    });
+
+    $("#btnShare").addEventListener("click", async () => {
+      const out = SHEET.render(sheetInput());
+      const blob = SHEET.toPdf(out.canvases);
+      const file = new File([blob], fileName("pdf"), { type: "application/pdf" });
+      const hint = $("#shareHint");
+      try {
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({
+            files: [file],
+            title: "Census 2027 family sheet",
+            text: "My prepared answers for Census 2027 (Phase 2). Not an official form."
+          });
+          hint.textContent = "Shared. Give the same answers on se.census.gov.in or to the enumerator.";
+        } else {
+          download(blob, fileName("pdf"));
+          hint.textContent = "Your phone could not open the share sheet here, so the PDF was downloaded — send that file to the enumerator.";
+        }
+      } catch (err) {
+        if (err && err.name === "AbortError") return;
+        download(blob, fileName("pdf"));
+        hint.textContent = "Sharing was blocked, so the PDF was downloaded — send that file to the enumerator.";
+      }
+    });
+
+    $("#clearAll").addEventListener("click", () => {
+      if (!confirm("Clear every answer on this phone? This cannot be undone.")) return;
+      localStorage.removeItem(LS_KEY);
+      const first = newPerson("Head of household");
+      state = {
+        household: Object.assign({}, EMPTY_HOUSEHOLD, { flags: {}, hlo: {} }),
+        persons: [first], activeId: first.id
+      };
+      $("#hState").value = "";
+      $("#hRefDate").value = state.household.refDate;
+      ["hDistrict", "hSubDistrict", "hVillage", "hHouse", "hExtra", "hHead", "hMobile", "hSeId"].forEach((id) => {
+        document.getElementById(id).value = "";
+      });
+      $("#hSeDone").checked = false;
+      $("#seIdField").classList.add("is-optional");
+      $("#seShareBox").classList.add("is-hidden");
+      $("#seCard").querySelector(".se-toggle").classList.remove("on");
+      $("#seShareHint").textContent = "Sends only the SE ID, head's name and mobile — no family answers.";
+      renderEnumBlock();
+      attachFlags($("#householdBody"), state.household.flags);
+      attachFlags($("#seCard"), state.household.flags);
+      renderPerson();
+      banner();
+      $("#previewRoot").innerHTML = '<p class="empty">Cleared. Start again from Step 1.</p>';
+      $("#sheetMeta").textContent = "A4 landscape · all 40 questions";
+      save();
+    });
+  }
+
+  /* ---------- boot ---------- */
+  function boot() {
+    banner();
+    bindHousehold();
+    renderEnumBlock();
+    bindEnumBlock();
+    attachFlags($("#householdBody"), state.household.flags);
+    attachFlags($("#seCard"), state.household.flags);
+    bindPeople();
+    bindSheetActions();
+    const card = document.createElement("div");
+    card.id = "personForm";
+    $("#personCard").appendChild(card);
+    renderPerson();
+
+    const dl = document.createElement("datalist");
+    dl.id = "occ-groups";
+    dl.innerHTML = C.OCCUPATION_GROUPS.map((o) => "<option>" + esc(o) + "</option>").join("");
+    document.body.appendChild(dl);
+
+    document.addEventListener("change", onFieldChange);
+    document.addEventListener("input", (e) => {
+      if (e.target && e.target.getAttribute && e.target.getAttribute("data-key")) onFieldChange(e);
+    });
+
+    if ("serviceWorker" in navigator && location.protocol === "https:") {
+      navigator.serviceWorker.register("sw.js").catch(() => {});
+    }
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+  else boot();
+})();

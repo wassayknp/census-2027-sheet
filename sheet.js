@@ -1,0 +1,626 @@
+/* A4 landscape sheet renderer for the Census 2027 family answer sheet.
+   One column per person, one row per question. Canvas-based so Hindi uses the
+   phone's own fonts and the same page can be printed, saved as PDF or shared.
+   Red answers = correction needed by the officer. */
+window.CENSUS_SHEET = (function () {
+  "use strict";
+  const C = window.CENSUS;
+  const MM = 96 / 25.4;
+  const PAGE = { w: 297, h: 210 };
+  const MARGIN = 8;
+  const SCALE = 2;
+  const INK = "#16202f";
+  const MUTED = "#5b6475";
+  const NAVY = "#12224a";
+  const RED = "#b3261e";
+  const RED_BG = "#fdecea";
+  const GREEN = "#0f6b45";
+  const LINE = "#c8cfdb";
+  const HEAD_BG = "#e8edf6";
+  const ALT_BG = "#fafbfd";
+  const FONT = "'Noto Sans','Nirmala UI',system-ui,Arial,sans-serif";
+  /* At most this many people per column group. Extra people go to their own
+     numbered group, so pages read 1a, 1b … 2a, 2b … instead of squeezing. */
+  const MAX_PERSONS = 4;
+  const ENUM_BOX_H = 22.5;
+  const ENUM_BOX_SMALL_H = 11;
+  /* When the house-listing is already in the portal, only these four are left
+     on the sheet, as lines to write by hand. */
+  const LEFT_TO_WRITE = ["hloSerial", "censusHouseNo", "enumeratorName", "visitDate"];
+
+  const T = {
+    qSize: 2.35, qLine: 2.8,
+    hiSize: 1.95, hiLine: 2.15,
+    pSize: 2.4, pLine: 2.85,
+    padY: 0.95, rowPad: 1.25,
+    headH: 32.6, tableHeadH: 8.2, footerH: 9
+  };
+
+  const mm = (v) => v * MM;
+  const font = (size, weight, style) =>
+    ((style ? style + " " : "") + (weight || 400) + " " + mm(size).toFixed(2) + "px " + FONT).trim();
+
+  function wrapLines(ctx, text, maxW) {
+    const words = String(text || "").split(/\s+/).filter(Boolean);
+    if (!words.length) return [""];
+    const lines = [];
+    let cur = words[0];
+    for (let i = 1; i < words.length; i++) {
+      const next = cur + " " + words[i];
+      if (ctx.measureText(next).width <= maxW) cur = next;
+      else { lines.push(cur); cur = words[i]; }
+    }
+    lines.push(cur);
+    return lines;
+  }
+
+  function truncate(ctx, text, maxW) {
+    let t = String(text || "");
+    if (ctx.measureText(t).width <= maxW) return t;
+    while (t.length > 1 && ctx.measureText(t + "…").width > maxW) t = t.slice(0, -1);
+    return t + "…";
+  }
+
+  const fmtDate = (iso) => {
+    if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return "";
+    const parts = iso.split("-");
+    return parts[2] + "-" + parts[1] + "-" + parts[0];
+  };
+  const maskId = (v) => {
+    const t = String(v || "").trim();
+    if (!t) return "";
+    return t.length <= 4 ? t : "XXXX " + t.slice(-4);
+  };
+
+  /* ---------- answers, one string per question ---------- */
+  function answer(n, p, o) {
+    const idv = (v) => (o.fullIds ? String(v || "") : maskId(v));
+    const join = (arr, sep) => (Array.isArray(arr) ? arr.filter(Boolean).join(sep || "; ") : "");
+    switch (n) {
+      case 1: return p.name || "";
+      case 2: return p.relation || "";
+      case 3: return p.sex || "";
+      case 4: {
+        const d = fmtDate(p.dob);
+        const a = p.age ? p.age + " yrs" : "";
+        return [d, a].filter(Boolean).join(" · ");
+      }
+      case 5: return p.marital || "";
+      case 6: return p.ageAtMarriage ? p.ageAtMarriage + " yrs" : "";
+      case 7: return p.spouseName || "";
+      case 8: return p.nationality === "Other country" ? "Other: " + (p.nationalityOther || "") : (p.nationality || "");
+      case 9: return p.religion === "Other religions and persuasions"
+        ? (p.religionOther ? "Other: " + p.religionOther : p.religion) : (p.religion || "");
+      case 10: return [p.casteCategory, p.caste].filter(Boolean).join(" · ");
+      case 11: return p.fatherName || "";
+      case 12: return p.motherName || "";
+      case 13: return [join(p.disabilities), p.disabilityOther].filter(Boolean).join("; ");
+      case 14: {
+        const mt = p.motherTongue === "Other language" ? (p.motherTongueOther || "Other") : (p.motherTongue || "");
+        const others = join(p.otherLanguages, ", ");
+        return [mt, others ? "also " + others : ""].filter(Boolean).join(" · ");
+      }
+      case 15: return [p.literate, join(p.digitalLiteracy, ", ")].filter(Boolean).join(" · ");
+      case 16: return p.attending || "";
+      case 17: return [p.education, p.stream].filter(Boolean).join(" · ");
+      case 18: return p.worked || "";
+      case 19: return p.activity || "";
+      case 20: return p.occupation || "";
+      case 21: return p.industry || "";
+      case 22: return p.workerClass || "";
+      case 23: return p.nonEconomic || "";
+      case 24: return p.seeking || "";
+      case 25: return p.travel || "";
+      case 26: {
+        if (!p.birthPlaceType) return "";
+        if (p.birthPlaceType === "This village / town") return p.birthPlaceType;
+        return [p.birthPlaceType, p.birthPlaceVillage, p.birthDistrict, p.birthState]
+          .filter(Boolean).join(", ");
+      }
+      case 27: {
+        if (!p.lastResidence) return "";
+        if (p.lastResidence === "Same as birth place" || p.lastResidence === "Same village / town") return p.lastResidence;
+        return [p.lastResidence, p.lastResidencePlace, p.lastResidenceState].filter(Boolean).join(", ");
+      }
+      case 28: return p.migrationReason || "";
+      case 29: return p.stayYears !== "" && p.stayYears != null ? p.stayYears + " yrs" : "";
+      case 30: return p.permanentAddress || "";
+      case 31: return p.childrenSurviving !== "" && p.childrenSurviving != null ? String(p.childrenSurviving) : "";
+      case 32: return p.childrenEverBorn !== "" && p.childrenEverBorn != null ? String(p.childrenEverBorn) : "";
+      case 33: return p.childrenLastYear !== "" && p.childrenLastYear != null ? String(p.childrenLastYear) : "";
+      case 34: return p.covidPlace || "";
+      case 35: return p.bankAccounts !== "" && p.bankAccounts != null ? String(p.bankAccounts) : "";
+      case 36: return idv(p.mobileNo);
+      case 37: return idv(p.aadhaarNo);
+      case 38: return idv(p.voterIdNo);
+      case 39: return idv(p.passportNo);
+      case 40: return p.drivingLicence || "";
+      default: return "";
+    }
+  }
+
+  const isFlagged = (flags, keys) =>
+    !!flags && keys.some((k) => flags[k]);
+
+  function enumValue(hlo, key) {
+    const v = (hlo || {})[key];
+    if (Array.isArray(v)) return v.filter(Boolean).join(", ");
+    return v == null ? "" : String(v);
+  }
+  function hasEnumData(hlo) {
+    if (!hlo) return false;
+    return Object.keys(hlo).some((k) => {
+      const v = hlo[k];
+      return Array.isArray(v) ? v.length > 0 : !!(v && String(v).trim());
+    });
+  }
+
+  /* ---------- measuring ---------- */
+  function measureRow(ctx, row, colW, showHindi, qW) {
+    const qMax = qW - mm(2.8);
+    ctx.font = font(T.qSize, 600);
+    const en = wrapLines(ctx, row.n + ". " + row.q, qMax);
+    let hi = [];
+    if (showHindi && row.hi) {
+      ctx.font = font(T.hiSize, 400);
+      hi = wrapLines(ctx, row.hi, qMax);
+    }
+    const qH = en.length * mm(T.qLine) + (hi.length ? hi.length * mm(T.hiLine) : 0);
+
+    const cells = row.values.map((v) => {
+      ctx.font = font(T.pSize, 500);
+      return wrapLines(ctx, v || "", colW - mm(2.8));
+    });
+    let pH = 0;
+    cells.forEach((lines) => { pH = Math.max(pH, lines.length * mm(T.pLine)); });
+
+    return { en, hi, cells, h: Math.max(qH, pH) + mm(T.rowPad + T.padY) };
+  }
+
+  function paginate(rows, availH) {
+    const pages = [];
+    let cur = [];
+    let used = 0;
+    rows.forEach((r) => {
+      if (cur.length && used + r.h > availH) {
+        pages.push(cur);
+        cur = [];
+        used = 0;
+      }
+      cur.push(r);
+      used += r.h;
+    });
+    if (cur.length) pages.push(cur);
+    return pages.length ? pages : [[]];
+  }
+
+  /* ---------- drawing ---------- */
+  function drawPair(ctx, x, y, w, label, value, flagged, blank) {
+    ctx.font = font(2.1, 600);
+    ctx.fillStyle = MUTED;
+    const l = truncate(ctx, label, w * 0.55);
+    ctx.fillText(l, x, y);
+    const lw = Math.min(ctx.measureText(l).width, w * 0.55);
+    if (blank) {
+      ctx.strokeStyle = "#9aa5b8";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(x + lw + mm(1.4), y + mm(2.1));
+      ctx.lineTo(x + w, y + mm(2.1));
+      ctx.stroke();
+      return;
+    }
+    ctx.fillStyle = flagged ? RED : INK;
+    ctx.font = font(2.35, 700);
+    ctx.fillText(truncate(ctx, (flagged ? "✗ " : "") + (value || "—"), w - lw - mm(1.4)), x + lw + mm(1.4), y - mm(0.1));
+  }
+
+  function drawHeader(ctx, household, refIso, label, hasEnum, blank) {
+    const h = blank ? {} : (household || {});
+    const flags = h.flags || {};
+    const x = mm(MARGIN);
+    const w = mm(PAGE.w - MARGIN * 2);
+    let y = mm(MARGIN);
+
+    ctx.fillStyle = NAVY;
+    ctx.font = font(4.1, 800);
+    ctx.fillText(truncate(ctx, "Census of India 2027 · Population Enumeration (Phase 2)", w - mm(56)), x, y);
+    ctx.textAlign = "right";
+    ctx.font = font(2.6, 700);
+    ctx.fillStyle = MUTED;
+    ctx.fillText(truncate(ctx, label, mm(52)), x + w, y + mm(1));
+    ctx.textAlign = "left";
+    y += mm(6.2);
+
+    ctx.font = font(2.3, 400);
+    ctx.fillStyle = MUTED;
+    const sub = "Prepared answer sheet for the 40 questions · not an official Census form · ages as on 00:00 " +
+      (fmtDate(refIso) || "your census day");
+    ctx.fillText(truncate(ctx, sub, w), x, y);
+    y += mm(3.2);
+
+    if (!blank && h.seDone && h.seId) {
+      ctx.fillStyle = GREEN;
+      ctx.font = font(2.45, 800);
+      ctx.fillText(truncate(ctx, "Self-enumeration completed · SE ID " + h.seId + " · give this ID to the enumerator", w), x, y);
+      ctx.fillStyle = MUTED;
+      y += mm(3.6);
+    }
+
+    ctx.strokeStyle = LINE;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x, y + mm(0.9));
+    ctx.lineTo(x + w, y + mm(0.9));
+    ctx.stroke();
+    y += mm(2.4);
+
+    const colW = w / 3;
+    const rows = [
+      [
+        ["State / UT", h.state || "", "state"],
+        ["District", h.district || "", "district"],
+        ["Sub-district / Tehsil", h.subDistrict || "", "subDistrict"]
+      ],
+      [
+        ["Village / Town", h.village || "", "village"],
+        ["Ward / House no.", h.house || "", "house"],
+        ["Head of household", h.head || "", "head"]
+      ],
+      [
+        ["Mobile number", h.mobile || "", "mobile"],
+        ["SE ID", h.seId || "", "seId"],
+        ["Census day", fmtDate(refIso) || "", ""]
+      ]
+    ];
+    rows.forEach((row) => {
+      row.forEach((cell, i) => {
+        drawPair(ctx, x + colW * i, y, colW - mm(4), cell[0], cell[1], cell[2] && flags[cell[2]], blank);
+      });
+      y += mm(3.6);
+    });
+    if (blank || h.extra) {
+      drawPair(ctx, x, y, w - mm(3), "Other household details", h.extra || "", !!(h.flags || {}).extra, blank);
+      y += mm(3.6);
+    }
+    y += mm(1.2);
+
+    if (hasEnum) y = drawEnumBox(ctx, h, x, y, w, blank);
+    return y;
+  }
+
+  function enumBoxMM(h) {
+    return h && h.hloDone ? ENUM_BOX_SMALL_H : ENUM_BOX_H;
+  }
+
+  function drawWriteLine(ctx, x, y, w, label, value) {
+    ctx.font = font(2.1, 600);
+    ctx.fillStyle = MUTED;
+    const l = truncate(ctx, label, w * 0.62);
+    ctx.fillText(l, x, y);
+    const lw = Math.min(ctx.measureText(l).width, w * 0.62);
+    const x0 = x + lw + mm(1.6);
+    if (value) {
+      ctx.fillStyle = INK;
+      ctx.font = font(2.35, 700);
+      ctx.fillText(truncate(ctx, value, x + w - x0), x0, y - mm(0.1));
+      return;
+    }
+    ctx.strokeStyle = "#9aa5b8";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x0, y + mm(2.1));
+    ctx.lineTo(x + w, y + mm(2.1));
+    ctx.stroke();
+  }
+
+  function drawEnumBox(ctx, h, x, y, w, blank) {
+    const handOnly = !blank && !!h.hloDone;
+    const fields = handOnly
+      ? C.HLO_FIELDS.filter((f) => LEFT_TO_WRITE.indexOf(f.key) !== -1)
+      : C.HLO_FIELDS;
+    const boxH = mm(enumBoxMM(h) - 2);
+    ctx.fillStyle = "#fbfcfe";
+    ctx.fillRect(x, y, w, boxH);
+    ctx.strokeStyle = LINE;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x, y, w, boxH);
+
+    ctx.fillStyle = NAVY;
+    ctx.font = font(2.25, 800);
+    ctx.fillText(handOnly
+      ? "Enumerator — 4 lines to write by hand (the rest is already in the portal)"
+      : "House & enumerator particulars — filled by hand, then typed into the enumerator app",
+      x + mm(2), y + mm(1.3));
+
+    const cols = 4;
+    const rows = handOnly ? 1 : 5;
+    const colW = (w - mm(4)) / cols;
+    const startY = y + mm(4.7);
+    const rowH = (boxH - mm(5.8)) / rows;
+    const flags = h.flags || {};
+    fields.forEach((f, i) => {
+      const c = i % cols;
+      const r = Math.floor(i / cols);
+      if (r >= rows) return;
+      const fx = x + mm(2) + colW * c;
+      const fy = startY + rowH * r;
+      if (handOnly || blank) {
+        drawWriteLine(ctx, fx, fy, colW - mm(3), f.short || f.label, blank ? "" : enumValue(h.hlo, f.key));
+      } else {
+        drawPair(ctx, fx, fy, colW - mm(3), f.short || f.label, enumValue(h.hlo, f.key), flags[f.key]);
+      }
+    });
+    return y + boxH + mm(2.4);
+  }
+
+  function drawTableHead(ctx, persons, y, qW, colW, x) {
+    const h = mm(T.tableHeadH);
+    ctx.fillStyle = HEAD_BG;
+    ctx.fillRect(x, y, qW + colW * persons.length, h);
+    ctx.fillStyle = NAVY;
+    ctx.font = font(2.5, 800);
+    ctx.fillText("Question", x + mm(1.4), y + mm(2.3));
+    persons.forEach((p, i) => {
+      const px = x + qW + colW * i + mm(1.4);
+      ctx.font = font(2.65, 800);
+      ctx.fillText(truncate(ctx, p.name || "Person " + (i + 1), colW - mm(3)), px, y + mm(1.5));
+      ctx.font = font(2.1, 400);
+      ctx.fillStyle = MUTED;
+      const bits = [p.relation, p.sex].filter(Boolean).join(" · ");
+      ctx.fillText(truncate(ctx, bits || " ", colW - mm(3)), px, y + mm(4.6));
+      ctx.fillStyle = NAVY;
+    });
+    return y + h;
+  }
+
+  function drawRows(ctx, rows, persons, y, qW, colW, x, showHindi, blank) {
+    rows.forEach((r, index) => {
+      const bottom = y + r.h;
+      if (index % 2 === 1) {
+        ctx.fillStyle = ALT_BG;
+        ctx.fillRect(x, y, qW + colW * persons.length, r.h);
+      }
+      let ty = y + mm(T.padY);
+      ctx.fillStyle = INK;
+      ctx.font = font(T.qSize, 600);
+      r.en.forEach((line, i) => ctx.fillText(line, x + mm(1.4), ty + i * mm(T.qLine)));
+      ty += r.en.length * mm(T.qLine);
+      if (showHindi && r.hi.length) {
+        ctx.fillStyle = MUTED;
+        ctx.font = font(T.hiSize, 400);
+        r.hi.forEach((line, i) => ctx.fillText(line, x + mm(1.4), ty + i * mm(T.hiLine)));
+      }
+      persons.forEach((p, i) => {
+        const cx = x + qW + colW * i;
+        const flagged = r.flags && r.flags[i];
+        if (flagged) {
+          ctx.fillStyle = RED_BG;
+          ctx.fillRect(cx + 0.5, y + 0.5, colW - 1, r.h - 1);
+        }
+        ctx.fillStyle = flagged ? RED : INK;
+        ctx.font = font(T.pSize, flagged ? 700 : 500);
+        const lines = r.cells[i] || [];
+        const maxLines = Math.max(1, Math.floor((r.h - mm(T.padY * 2)) / mm(T.pLine)));
+        lines.slice(0, maxLines).forEach((line, li) => {
+          ctx.fillText(line, cx + mm(1.4), y + mm(T.padY) + li * mm(T.pLine));
+        });
+        if (blank) {
+          ctx.strokeStyle = "#e3e8f0";
+          for (let ly = y + mm(T.padY) + mm(T.pLine) * 0.95; ly < bottom - mm(0.7); ly += mm(T.pLine)) {
+            ctx.beginPath();
+            ctx.moveTo(cx + mm(1.2), ly);
+            ctx.lineTo(cx + colW - mm(1.2), ly);
+            ctx.stroke();
+          }
+        }
+        ctx.strokeStyle = LINE;
+        ctx.beginPath();
+        ctx.moveTo(cx, y);
+        ctx.lineTo(cx, bottom);
+        ctx.stroke();
+      });
+      ctx.strokeStyle = LINE;
+      ctx.beginPath();
+      ctx.moveTo(x, bottom);
+      ctx.lineTo(x + qW + colW * persons.length, bottom);
+      ctx.stroke();
+      y = bottom;
+    });
+    return y;
+  }
+
+  function drawFooter(ctx, meta) {
+    const y = mm(PAGE.h - MARGIN + 1);
+    const x = mm(MARGIN);
+    const w = mm(PAGE.w - MARGIN * 2);
+    ctx.strokeStyle = LINE;
+    ctx.beginPath();
+    ctx.moveTo(x, y - mm(1.4));
+    ctx.lineTo(x + w, y - mm(1.4));
+    ctx.stroke();
+    ctx.fillStyle = MUTED;
+    ctx.font = font(2.0, 400);
+    ctx.fillText("Prepared sheet · answers count only on se.census.gov.in or with the enumerator", x, y);
+    ctx.textAlign = "center";
+    if (meta.hasRed) {
+      ctx.fillStyle = RED;
+      ctx.font = font(2.0, 700);
+      ctx.fillText("✗ Red = correction needed (officer)", x + w / 2, y);
+      ctx.fillStyle = MUTED;
+      ctx.font = font(2.0, 400);
+    } else {
+      ctx.fillText(meta.maskNote, x + w / 2, y);
+    }
+    ctx.textAlign = "right";
+    ctx.fillText(meta.pageLabel, x + w, y);
+    ctx.textAlign = "left";
+  }
+
+  function makeCanvas() {
+    const c = document.createElement("canvas");
+    c.width = Math.round(mm(PAGE.w) * SCALE);
+    c.height = Math.round(mm(PAGE.h) * SCALE);
+    const ctx = c.getContext("2d");
+    ctx.scale(SCALE, SCALE);
+    ctx.textBaseline = "top";
+    return { canvas: c, ctx };
+  }
+
+  function headerHeight(household, hasEnum, blank) {
+    let h = T.headH;
+    if (!blank && household && household.seDone && household.seId) h += 3.6;
+    if (blank || (household && household.extra)) h += 3.6;
+    if (hasEnum) h += enumBoxMM(blank ? {} : household);
+    return mm(h);
+  }
+
+  /* ---------- public ---------- */
+  function render(input) {
+    /* Blank sheet: empty columns to write by hand — no saved answers, no IDs. */
+    const blank = !!input.blank;
+    const blankCols = Math.max(1, Math.min(MAX_PERSONS, Number(input.blankCols) || MAX_PERSONS));
+    const persons = blank
+      ? Array.from({ length: blankCols }, () => ({}))
+      : (input.persons || []).slice(0, 24);
+    const household = input.household || {};
+    const opts = { fullIds: !!input.fullIds };
+    const probe = makeCanvas();
+    const contentW = mm(PAGE.w - MARGIN * 2);
+    const hasEnum = blank || !!household.hloDone || hasEnumData(household.hlo);
+
+    const ratio = persons.length <= 1 ? 0.44 : persons.length === 2 ? 0.33 : 0.31;
+    const qW = Math.min(mm(120), Math.max(mm(58), contentW * ratio));
+
+    const blocks = [];
+    for (let i = 0; i < persons.length; i += MAX_PERSONS) blocks.push(persons.slice(i, i + MAX_PERSONS));
+    if (!blocks.length) blocks.push([]);
+
+    const headH = headerHeight(household, hasEnum, blank);
+    const ready = [];
+    blocks.forEach((group, blockIndex) => {
+      const shown = group.length ? group : [{}];
+      const colW = (contentW - qW) / shown.length;
+      const rows = C.QUESTIONS.map((q) => {
+        const keys = C.QUESTION_FIELDS[q.n] || [];
+        const row = {
+          n: q.n, q: q.en, hi: q.hi,
+          values: shown.map((p) => answer(q.n, p, opts)),
+          flags: shown.map((p) => isFlagged(p.flags, keys))
+        };
+        const measured = Object.assign(row, measureRow(probe.ctx, row, colW, input.hindi, qW));
+        if (blank) measured.h = Math.max(measured.h, mm(8.6));
+        return measured;
+      });
+      const avail = mm(PAGE.h) - headH - mm(T.footerH) - mm(T.tableHeadH);
+      paginate(rows, avail).forEach((pageRows) => {
+        ready.push({ group, shown, rowsPage: pageRows, colW, qW, blockIndex });
+      });
+    });
+
+    const total = ready.length;
+    const blockCount = blocks.length;
+
+    const anyRed = ready.some((page) => page.rowsPage.some((r) => r.flags && r.flags.some(Boolean)));
+    const maskNote = blank
+      ? "Blank sheet — write the answers in the columns"
+      : input.fullIds ? "Full numbers, as typed" : "IDs show the last 4 digits only";
+
+    const labels = [];
+    const canvases = ready.map((page, index) => {
+      const { canvas, ctx } = makeCanvas();
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, mm(PAGE.w), mm(PAGE.h));
+
+      const pageInBlock = ready.slice(0, index).filter((p) => p.blockIndex === page.blockIndex).length + 1;
+      const part = String.fromCharCode(96 + Math.min(pageInBlock, 26));
+      const firstPerson = page.blockIndex * MAX_PERSONS + 1;
+      const lastPerson = page.blockIndex * MAX_PERSONS + page.shown.length;
+      const label = blank
+        ? "Blank sheet · fill by hand"
+        : blockCount > 1
+          ? "Persons " + firstPerson + "–" + lastPerson
+          : "Family sheet";
+
+      const x = mm(MARGIN);
+      const w = contentW;
+      let y = drawHeader(ctx, household, input.refIso, label, hasEnum, blank);
+      const tableTop = y;
+      y = drawTableHead(ctx, page.shown, y, page.qW, page.colW, x);
+      const endY = drawRows(ctx, page.rowsPage, page.shown, y, page.qW, page.colW, x, input.hindi, blank);
+
+      ctx.strokeStyle = "#aab4c4";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x, tableTop, w, endY - tableTop);
+
+      const pageLabel = (blockCount > 1
+        ? "Page " + (page.blockIndex + 1) + part
+        : "Page " + (index + 1)) +
+        " of " + total + (pageInBlock > 1 ? " · continued" : "");
+      labels.push(pageLabel);
+      drawFooter(ctx, { maskNote, hasRed: anyRed, pageLabel });
+      return canvas;
+    });
+
+    return { canvases, labels, pages: canvases.length };
+  }
+
+  /* ---------- PDF: one JPEG per A4 landscape page ---------- */
+  function toPdf(canvases) {
+    const enc = new TextEncoder();
+    const chunks = [];
+    let len = 0;
+    const push = (data) => {
+      const u8 = typeof data === "string" ? enc.encode(data) : data;
+      chunks.push(u8);
+      len += u8.length;
+    };
+    const offsets = {};
+    const obj = (num, body, stream) => {
+      offsets[num] = len;
+      push(num + " 0 obj\n" + body + "\n");
+      if (stream) { push("stream\n"); push(stream); push("\nendstream\n"); }
+      push("endobj\n");
+    };
+    const pageW = 841.89;
+    const pageH = 595.28;
+    push("%PDF-1.4\n");
+
+    const n = canvases.length;
+    const kids = [];
+    for (let i = 0; i < n; i++) kids.push((3 + i * 3) + " 0 R");
+    obj(1, "<< /Type /Catalog /Pages 2 0 R >>");
+    obj(2, "<< /Type /Pages /Kids [" + kids.join(" ") + "] /Count " + n + " >>");
+
+    canvases.forEach((canvas, i) => {
+      const pageId = 3 + i * 3;
+      const contentId = 4 + i * 3;
+      const imageId = 5 + i * 3;
+      const dataUrl = canvas.toDataURL("image/jpeg", 0.92);
+      const b64 = dataUrl.slice(dataUrl.indexOf(",") + 1);
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let j = 0; j < bin.length; j++) bytes[j] = bin.charCodeAt(j);
+
+      obj(pageId, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + pageW + " " + pageH +
+        "] /Resources << /XObject << /Im0 " + imageId + " 0 R >> >> /Contents " + contentId + " 0 R >>");
+      const cbytes = enc.encode("q " + pageW + " 0 0 " + pageH + " 0 0 cm /Im0 Do Q");
+      obj(contentId, "<< /Length " + cbytes.length + " >>", cbytes);
+      obj(imageId, "<< /Type /XObject /Subtype /Image /Width " + canvas.width + " /Height " + canvas.height +
+        " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length " + bytes.length + " >>", bytes);
+    });
+
+    const maxId = 2 + n * 3;
+    const xrefAt = len;
+    let xref = "xref\n0 " + (maxId + 1) + "\n0000000000 65535 f \n";
+    for (let id = 1; id <= maxId; id++) {
+      xref += ("0000000000" + (offsets[id] || 0)).slice(-10) + " 00000 n \n";
+    }
+    push(xref);
+    push("trailer\n<< /Size " + (maxId + 1) + " /Root 1 0 R >>\nstartxref\n" + xrefAt + "\n%%EOF\n");
+
+    return new Blob(chunks, { type: "application/pdf" });
+  }
+
+  return { render, toPdf, answer };
+})();
