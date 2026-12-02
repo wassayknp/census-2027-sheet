@@ -483,11 +483,24 @@ window.CENSUS_SHEET = (function () {
     ctx.fillStyle = "#ff9933"; ctx.fillRect(x, y, w, h / 3);
     ctx.fillStyle = "#ffffff"; ctx.fillRect(x, y + h / 3, w, h / 3);
     ctx.fillStyle = "#138808"; ctx.fillRect(x, y + (2 * h) / 3, w, h / 3);
-    ctx.strokeStyle = "#0b1f66";
-    ctx.lineWidth = 0.5;
+    const cx = x + w / 2, cy = y + h / 2, r = h / 5.4;
+    ctx.strokeStyle = "#000080";
+    ctx.lineWidth = Math.max(0.3, w * 0.012);
     ctx.beginPath();
-    ctx.arc(x + w / 2, y + h / 2, h / 5.4, 0, Math.PI * 2);
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
     ctx.stroke();
+    ctx.fillStyle = "#000080";
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 0.12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.lineWidth = Math.max(0.25, w * 0.01);
+    for (let i = 0; i < 24; i++) {
+      const a = (i * Math.PI) / 12;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+      ctx.stroke();
+    }
   }
 
   function drawHeart(ctx, x, y, s, color) {

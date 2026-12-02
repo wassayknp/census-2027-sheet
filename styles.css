@@ -473,7 +473,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
   font-size: 13.5px;
   color: #2b3446;
 }
-.foot-lead .flag { font-size: 20px; line-height: 1; }
+.foot-lead .flag { width: 24px; height: 16px; vertical-align: middle; margin-right: 4px; border: 1px solid rgba(0,0,0,0.15); border-radius: 2px; }
 .foot-credit { font-size: 13px; color: var(--muted); }
 .foot-credit a { font-weight: 700; }
 .foot-credit .heart { color: #b3261e; font-size: 15px; }
