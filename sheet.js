@@ -32,7 +32,7 @@ window.CENSUS_SHEET = (function () {
     hiSize: 2.1, hiLine: 2.35,
     pSize: 2.6, pLine: 2.95,
     padY: 0.6, rowPad: 0.55,
-    headH: 36.5, tableHeadH: 7.6, footerH: 8.6
+    headH: 36.5, tableHeadH: 7.6, footerH: 16.5
   };
 
   function scaleT(s) {
@@ -90,6 +90,18 @@ window.CENSUS_SHEET = (function () {
   };
 
   const DIGITAL_LABEL = { digitalComputer: "Computer", digitalMobile: "Mobile", digitalInternet: "Internet" };
+
+  /* One light tint per question section, in the form and on the sheet. */
+  const SECTION_TINTS = {
+    "Who they are": "#f2f7ff",
+    "Identity and background": "#f1faf3",
+    "Disability and languages": "#fff9ee",
+    "Education": "#f7f3ff",
+    "Work": "#eef9fb",
+    "Migration and address": "#fdf3f8",
+    "Children": "#f5f7ed",
+    "Other particulars": "#f2f5fa"
+  };
 
   /* ---------- answers, one string per question ---------- */
   function parentAnswer(p, k) {
@@ -405,9 +417,11 @@ window.CENSUS_SHEET = (function () {
   function drawRows(ctx, rows, persons, y, qW, colW, x, showHindi, blank, t) {
     rows.forEach((r, index) => {
       const bottom = y + r.h;
-      if (index % 2 === 1) {
-        ctx.fillStyle = ALT_BG;
-        ctx.fillRect(x, y, qW + colW * persons.length, r.h);
+      ctx.fillStyle = SECTION_TINTS[r.sec] || (index % 2 === 1 ? ALT_BG : "#ffffff");
+      ctx.fillRect(x, y, qW + colW * persons.length, r.h);
+      if (index === 0 || rows[index - 1].sec !== r.sec) {
+        ctx.fillStyle = "#c9d4ea";
+        ctx.fillRect(x, y, qW + colW * persons.length, 0.9);
       }
       let ty = y + mm(t.padY);
       ctx.fillStyle = INK;
@@ -458,30 +472,83 @@ window.CENSUS_SHEET = (function () {
     return y;
   }
 
+  function drawFlag(ctx, x, y, w) {
+    const h = w * 0.66;
+    ctx.fillStyle = "#ff9933"; ctx.fillRect(x, y, w, h / 3);
+    ctx.fillStyle = "#ffffff"; ctx.fillRect(x, y + h / 3, w, h / 3);
+    ctx.fillStyle = "#138808"; ctx.fillRect(x, y + (2 * h) / 3, w, h / 3);
+    ctx.strokeStyle = "#0b1f66";
+    ctx.lineWidth = 0.5;
+    ctx.beginPath();
+    ctx.arc(x + w / 2, y + h / 2, h / 5.4, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  function drawHeart(ctx, x, y, s, color) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(s / 2, s / 2);
+    ctx.beginPath();
+    ctx.moveTo(0, 1);
+    ctx.bezierCurveTo(-1.25, 0.2, -1, -1.1, 0, -0.35);
+    ctx.bezierCurveTo(1, -1.1, 1.25, 0.2, 0, 1);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.restore();
+  }
+
+  /* Side credit in the right margin: the India flag over the author's handle. */
+  function drawSideLogo(ctx) {
+    drawFlag(ctx, mm(PAGE.w - 5.8), mm(PAGE.h / 2 - 12), mm(4));
+    ctx.save();
+    ctx.translate(mm(PAGE.w - 3.4), mm(PAGE.h / 2 + 10));
+    ctx.rotate(-Math.PI / 2);
+    ctx.fillStyle = MUTED;
+    ctx.font = font(1.85, 700);
+    ctx.fillText("wassayknp", 0, -mm(1));
+    ctx.restore();
+  }
+
   function drawFooter(ctx, meta) {
-    const y = mm(PAGE.h - MARGIN + 1);
     const x = mm(MARGIN);
     const w = mm(PAGE.w - MARGIN * 2);
+    const y1 = mm(PAGE.h - MARGIN - 6.1);
+    const y2 = mm(PAGE.h - MARGIN - 2.4);
     ctx.strokeStyle = LINE;
     ctx.beginPath();
-    ctx.moveTo(x, y - mm(1.4));
-    ctx.lineTo(x + w, y - mm(1.4));
+    ctx.moveTo(x, y1 - mm(1.8));
+    ctx.lineTo(x + w, y1 - mm(1.8));
     ctx.stroke();
+
     ctx.fillStyle = MUTED;
-    ctx.font = font(2.0, 400);
-    ctx.fillText("Prepared sheet · answers count only on se.census.gov.in or with the enumerator", x, y);
-    ctx.textAlign = "center";
-    if (meta.hasRed) {
-      ctx.fillStyle = RED;
-      ctx.font = font(2.0, 700);
-      ctx.fillText("✗ Red = correction needed (officer)", x + w / 2, y);
-      ctx.fillStyle = MUTED;
-      ctx.font = font(2.0, 400);
-    } else {
-      ctx.fillText(meta.maskNote, x + w / 2, y);
-    }
+    ctx.font = font(1.75, 400);
+    ctx.fillText(truncate(ctx, "Disclaimer: not an official Census form and not connected to the Government of India. This sheet only helps you prepare; your answers count only on se.census.gov.in or when you give them to the enumerator.", w - mm(62)), x, y1);
+
     ctx.textAlign = "right";
-    ctx.fillText(meta.pageLabel, x + w, y);
+    ctx.font = font(1.9, 700);
+    ctx.fillStyle = meta.hasRed ? RED : MUTED;
+    ctx.fillText(truncate(ctx, meta.hasRed ? "✗ Red = correction needed (officer)" : meta.maskNote, mm(60)), x + w, y1);
+    ctx.textAlign = "left";
+
+    ctx.fillStyle = NAVY;
+    ctx.font = font(2.0, 700);
+    const lead = "Made to help people in Census of India 2027";
+    ctx.fillText(lead, x, y2);
+    let cx = x + ctx.measureText(lead).width + mm(1.8);
+    drawFlag(ctx, cx, y2 + mm(0.2), mm(3.3));
+    cx += mm(5.1);
+    ctx.fillStyle = MUTED;
+    ctx.font = font(1.9, 400);
+    const credit = "· Developed by wassayknp with";
+    ctx.fillText(credit, cx, y2);
+    cx += ctx.measureText(credit).width + mm(1.1);
+    drawHeart(ctx, cx, y2 + mm(0.2), mm(2.7), "#b3261e");
+
+    ctx.textAlign = "right";
+    ctx.font = font(1.9, 700);
+    ctx.fillStyle = MUTED;
+    ctx.fillText(meta.pageLabel, x + w, y2);
     ctx.textAlign = "left";
   }
 
@@ -535,7 +602,7 @@ window.CENSUS_SHEET = (function () {
         const rows = C.QUESTIONS.map((q) => {
           const keys = C.QUESTION_FIELDS[q.n] || [];
           const row = {
-            n: q.n, q: q.en, hi: q.hi,
+            n: q.n, q: q.en, hi: q.hi, sec: q.section,
             values: shown.map((p) => answer(q.n, p, opts)),
             flags: shown.map((p) => isFlagged(p.flags, keys))
           };
@@ -560,6 +627,7 @@ window.CENSUS_SHEET = (function () {
       : input.fullIds ? "Full numbers, as typed" : "IDs show the last 4 digits only";
 
     const labels = [];
+    const pageNames = [];
     const canvases = ready.map((page, index) => {
       const { canvas, ctx } = makeCanvas();
       ctx.fillStyle = "#ffffff";
@@ -591,11 +659,13 @@ window.CENSUS_SHEET = (function () {
         : "Page " + (index + 1)) +
         " of " + total + (pageInBlock > 1 ? " · continued" : "");
       labels.push(pageLabel);
+      pageNames.push((page.shown[0] || {}).name || "");
       drawFooter(ctx, { maskNote, hasRed: anyRed, pageLabel });
+      drawSideLogo(ctx);
       return canvas;
     });
 
-    return { canvases, labels, pages: canvases.length };
+    return { canvases, labels, pages: canvases.length, pageNames };
   }
 
   /* ---------- PDF: one JPEG per A4 landscape page ---------- */

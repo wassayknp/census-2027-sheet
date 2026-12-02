@@ -428,6 +428,50 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
 .close-detail:hover { background: #e2e7f0; }
 #personCard .section:first-child > h3 { padding-right: 36px; }
 
+/* ---------- light colour per question section ---------- */
+#personCard .section {
+  margin: 10px 0;
+  padding: 12px;
+  border-top: 0;
+  border-radius: 12px;
+  background: #f6f8fc;
+}
+#personCard .section:first-child { padding-top: 12px; }
+#personCard .section:nth-of-type(8n+1) { background: #f2f7ff; }
+#personCard .section:nth-of-type(8n+2) { background: #f1faf3; }
+#personCard .section:nth-of-type(8n+3) { background: #fff9ee; }
+#personCard .section:nth-of-type(8n+4) { background: #f7f3ff; }
+#personCard .section:nth-of-type(8n+5) { background: #eef9fb; }
+#personCard .section:nth-of-type(8n+6) { background: #fdf3f8; }
+#personCard .section:nth-of-type(8n+7) { background: #f5f7ed; }
+#personCard .section:nth-of-type(8n+8) { background: #f2f5fa; }
+
+/* ---------- footer card with the census note and credits ---------- */
+.foot-card {
+  display: grid;
+  gap: 9px;
+  padding: 14px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.foot-lead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13.5px;
+  color: #2b3446;
+}
+.foot-lead .flag { font-size: 20px; line-height: 1; }
+.foot-credit { font-size: 13px; color: var(--muted); }
+.foot-credit a { font-weight: 700; }
+.foot-credit .heart { color: #b3261e; font-size: 15px; }
+.foot-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.foot-actions .btn { text-decoration: none; }
+.foot-note { font-size: 11.5px; line-height: 1.5; color: var(--muted); }
+.foot-note strong { color: #2b3446; }
+
 .print-root { display: none; }
 
 @media (min-width: 720px) {

@@ -904,19 +904,24 @@
 
   const slugName = (v) => String(v || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
   const idPart = (v) => String(v || "").replace(/[^A-Za-z0-9]+/g, "");
-  /* Every family's file is named the same way so one PDF can be told from
-     another: census-2027_<SE ID>_<mobile>_<head>. Missing parts are skipped. */
-  function fileName(ext) {
+  /* Files are named CENSUS-<head name>_<mobile>. Each JPG adds the first person
+     shown on that page: CENSUS-<head>_<mobile>_<person>. */
+  function baseName() {
     const h = state.household;
-    const joiner = ext.indexOf(".") > -1 ? "-" : ".";
-    if ($("#optBlank").checked) return "census-2027-blank-sheet" + joiner + ext;
-    const bits = ["census-2027"];
-    if (h.seDone && h.seId) bits.push(idPart(h.seId));
-    if (h.mobile) bits.push(idPart(h.mobile));
-    const name = slugName(h.head);
-    if (name) bits.push(name);
-    if (bits.length === 1) bits.push(h.house ? "house-" + slugName(h.house) : "household");
-    return bits.join("_") + joiner + ext;
+    const name = slugName(h.head) || "household";
+    const mobile = idPart(h.mobile);
+    return "CENSUS-" + name + (mobile ? "_" + mobile : "");
+  }
+  function fileName(ext) {
+    if ($("#optBlank").checked) {
+      return "CENSUS-blank-sheet" + (ext.indexOf(".") > -1 ? "-" + ext : "." + ext);
+    }
+    return baseName() + (ext.indexOf(".") > -1 ? "-" + ext : "." + ext);
+  }
+  function jpgName(personName, pageIndex) {
+    if ($("#optBlank").checked) return "CENSUS-blank-sheet_page-" + (pageIndex + 1) + ".jpg";
+    const who = slugName(personName) || "person" + (pageIndex + 1);
+    return baseName() + "_" + who + ".jpg";
   }
 
   function download(blob, name) {
@@ -974,7 +979,8 @@
     $("#btnJpg").addEventListener("click", () => {
       const out = SHEET.render(sheetInput());
       out.canvases.forEach((c, i) => {
-        c.toBlob((blob) => download(blob, fileName("page-" + (i + 1) + ".jpg")), "image/jpeg", 0.92);
+        const who = out.pageNames && out.pageNames[i];
+        c.toBlob((blob) => download(blob, jpgName(who, i)), "image/jpeg", 0.92);
       });
     });
 
@@ -1001,6 +1007,26 @@
         hint.textContent = "Sharing was blocked, so the PDF was downloaded — send that file to the enumerator.";
       }
     });
+
+    const shareApp = $("#btnShareApp");
+    if (shareApp) {
+      shareApp.addEventListener("click", async () => {
+        const url = location.href.split("#")[0];
+        const text = "Prepare your family's 40 Census of India 2027 answers and print a clean A4 sheet.";
+        try {
+          if (navigator.share) {
+            await navigator.share({ title: "Census 2027 Family Answer Sheet", text: text, url: url });
+            return;
+          }
+          await navigator.clipboard.writeText(url);
+          shareApp.textContent = "Link copied";
+          setTimeout(() => { shareApp.textContent = "Share this app"; }, 2000);
+        } catch (err) {
+          if (err && err.name === "AbortError") return;
+          window.prompt("Copy this link", url);
+        }
+      });
+    }
 
     $("#clearAll").addEventListener("click", () => {
       if (!confirm("Clear every answer on this phone? This cannot be undone.")) return;
