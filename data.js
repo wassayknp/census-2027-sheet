@@ -87,12 +87,8 @@ window.CENSUS = (function () {
 
   const YES_NO = ["Yes", "No"];
 
-  /* Q15 digital literacy: the schedule asks each of these as a Yes / No field. */
-  const DIGITAL_FIELDS = [
-    { key: "digitalComputer", label: "Can use a computer / laptop" },
-    { key: "digitalMobile", label: "Can use a mobile phone" },
-    { key: "digitalInternet", label: "Can use the internet" }
-  ];
+  /* Q15 digital literacy: one status field, as on the schedule. */
+  const DIGITAL_LITERACY = ["Yes (Digitally Literate)", "No (Not Digitally Literate)"];
 
   const ATTENDING = [
     "Currently attending", "Attended earlier, not now", "Never attended"
@@ -219,7 +215,7 @@ window.CENSUS = (function () {
     12: ["motherMemberId", "motherName", "motherDob", "motherBirthState", "motherBirthDistrict", "motherBirthTown"],
     13: ["hasDisability", "disabilities", "disabilityOther"],
     14: ["motherTongue", "motherTongueOther", "otherLanguages"],
-    15: ["literate", "digitalComputer", "digitalMobile", "digitalInternet"],
+    15: ["literate", "digitalLiteracy"],
     16: ["attending"], 17: ["education", "stream"],
     18: ["worked"], 19: ["activity"], 20: ["occupation"], 21: ["industry"],
     22: ["workerClass"], 23: ["nonEconomic"], 24: ["seeking"], 25: ["travel"],
@@ -267,7 +263,7 @@ window.CENSUS = (function () {
 
   return {
     QUESTIONS, RELATIONS, SEX, MARITAL, NATIONALITY, RELIGION, CASTE_CATEGORY,
-    DISABILITIES, LANGUAGES, LITERACY, YES_NO, DIGITAL_FIELDS, ATTENDING, EDUCATION,
+    DISABILITIES, LANGUAGES, LITERACY, YES_NO, DIGITAL_LITERACY, ATTENDING, EDUCATION,
     STREAM, ACTIVITY, OCCUPATION_GROUPS, WORKER_CLASS, NON_ECONOMIC, SEEKING, TRAVEL,
     BIRTH_PLACE_TYPE, LAST_RESIDENCE, MIGRATION_REASON, COVID_LOCATION, ID_KINDS,
     FLOOR, WALL, ROOF, OWNERSHIP, WATER, TOILET, ELECTRICITY, FUEL, ASSETS,

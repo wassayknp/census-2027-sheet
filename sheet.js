@@ -22,7 +22,11 @@ window.CENSUS_SHEET = (function () {
   /* At most this many people per column group. Extra people go to their own
      numbered group, so pages read 1a, 1b … 2a, 2b … instead of squeezing. */
   const MAX_PERSONS = 4;
-  const ENUM_BOX_H = 22.5;
+  const ENUM_BOX_FULL_H = 22.5;
+  const ENUM_BOX_SHORT_H = 11.5;
+  /* When the house-listing is already done in the portal (the default), only
+     these four reference numbers are left on the sheet. */
+  const LEFT_TO_WRITE = ["hloSerial", "buildingNo", "censusHouseNo", "householdNo"];
 
   /* Larger type than the first version, with less padding inside a row. The
      renderer shrinks this by up to 20% only when a 4-person block would spill
@@ -89,8 +93,6 @@ window.CENSUS_SHEET = (function () {
     return t.length <= 4 ? t : "XXXX " + t.slice(-4);
   };
 
-  const DIGITAL_LABEL = { digitalComputer: "Computer", digitalMobile: "Mobile", digitalInternet: "Internet" };
-
   /* One light tint per question section, in the form and on the sheet. */
   const SECTION_TINTS = {
     "Who they are": "#f2f7ff",
@@ -143,13 +145,7 @@ window.CENSUS_SHEET = (function () {
         const others = join(p.otherLanguages, ", ");
         return [mt, others ? "also " + others : ""].filter(Boolean).join(" · ");
       }
-      case 15: {
-        const bits = [p.literate];
-        ["digitalComputer", "digitalMobile", "digitalInternet"].forEach((k) => {
-          if (p[k]) bits.push(DIGITAL_LABEL[k] + ": " + p[k]);
-        });
-        return bits.filter(Boolean).join(" · ");
-      }
+      case 15: return [p.literate, p.digitalLiteracy].filter(Boolean).join(" · ");
       case 16: return p.attending || "";
       case 17:
         if (p.attending === "Never attended") return "";
@@ -359,8 +355,16 @@ window.CENSUS_SHEET = (function () {
   /* The enumerator's house-listing fields are always printed, read straight
      from the official schedule's enumerator items. Blank values become lines
      the enumerator can fill by hand. */
+  function enumBoxMM(h, blank) {
+    return blank || (h && h.hloDone) ? ENUM_BOX_SHORT_H : ENUM_BOX_FULL_H;
+  }
+
   function drawEnumBox(ctx, h, x, y, w, blank) {
-    const boxH = mm(ENUM_BOX_H - 2);
+    const handOnly = blank || !!h.hloDone;
+    const fields = handOnly
+      ? C.HLO_FIELDS.filter((f) => LEFT_TO_WRITE.indexOf(f.key) !== -1)
+      : C.HLO_FIELDS;
+    const boxH = mm(enumBoxMM(h, blank) - 2);
     ctx.fillStyle = "#fbfcfe";
     ctx.fillRect(x, y, w, boxH);
     ctx.strokeStyle = LINE;
@@ -369,16 +373,18 @@ window.CENSUS_SHEET = (function () {
 
     ctx.fillStyle = NAVY;
     ctx.font = font(2.3, 800);
-    ctx.fillText("Enumerator's house-listing particulars — filled by the enumerator, then entered in the app",
+    ctx.fillText(handOnly
+      ? "House-listing already done — write these 4 numbers (the rest is in the portal)"
+      : "Enumerator's house-listing particulars — filled by the enumerator, then entered in the app",
       x + mm(2), y + mm(1.3));
 
     const cols = 4;
-    const rows = 5;
+    const rows = handOnly ? 1 : 5;
     const colW = (w - mm(4)) / cols;
     const startY = y + mm(4.7);
     const rowH = (boxH - mm(5.8)) / rows;
     const flags = h.flags || {};
-    C.HLO_FIELDS.forEach((f, i) => {
+    fields.forEach((f, i) => {
       const c = i % cols;
       const r = Math.floor(i / cols);
       if (r >= rows) return;
@@ -563,7 +569,7 @@ window.CENSUS_SHEET = (function () {
   }
 
   function headerHeight(household, blank) {
-    let h = T.headH + ENUM_BOX_H;
+    let h = T.headH + enumBoxMM(household, blank);
     if (!blank && household && household.seDone && household.seId) h += 3.6;
     if (blank || (household && household.extra)) h += 3.6;
     return mm(h);

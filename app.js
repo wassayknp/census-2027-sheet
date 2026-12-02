@@ -28,7 +28,7 @@
       motherBirthState: "", motherBirthDistrict: "", motherBirthTown: "",
       hasDisability: "", disabilities: [], disabilityOther: "",
       motherTongue: "", motherTongueOther: "", otherLanguages: [],
-      literate: "", digitalComputer: "", digitalMobile: "", digitalInternet: "",
+      literate: "", digitalLiteracy: "",
       attending: "", education: "", stream: "",
       worked: "", activity: "", occupation: "", industry: "", workerClass: "",
       nonEconomic: "", seeking: "", travel: "",
@@ -45,7 +45,7 @@
   const EMPTY_HOUSEHOLD = {
     state: "", district: "", village: "", house: "",
     head: "", mobile: "", seId: "", seDone: false, refDate: "today", extra: "",
-    hloDone: false, flags: {}, hlo: {}
+    hloDone: true, flags: {}, hlo: {}
   };
 
   let state = load();
@@ -70,6 +70,13 @@
             if (!np.dob && np.dobY) np.dob = composeDob(np);
             if (!np.hasDisability && Array.isArray(np.disabilities) && np.disabilities.length) {
               np.hasDisability = "Yes";
+            }
+            if (!np.digitalLiteracy) {
+              if (np.digitalComputer === "Yes" || np.digitalMobile === "Yes" || np.digitalInternet === "Yes") {
+                np.digitalLiteracy = "Yes (Digitally Literate)";
+              } else if (np.digitalComputer || np.digitalMobile || np.digitalInternet) {
+                np.digitalLiteracy = "No (Not Digitally Literate)";
+              }
             }
             np.flags = np.flags || {};
             return np;
@@ -330,7 +337,7 @@
     s.push('<section class="section"><h3>Education · Q15–17</h3><div class="grid">');
     s.push(group("Q15 · Literacy and digital literacy status", "साक्षरता एवं डिजिटल साक्षरता",
       radios("Literacy status (Q15)", "साक्षरता की स्थिति", "literate", p, C.LITERACY) +
-      C.DIGITAL_FIELDS.map((f) => radios(f.label + " (Q15)", "", f.key, p, C.YES_NO)).join("")));
+      radios("Digital literacy status (Q15)", "डिजिटल साक्षरता की स्थिति", "digitalLiteracy", p, C.DIGITAL_LITERACY)));
     s.push(group("Q16–17 · Education", "शिक्षा",
       radios("Status of attendance in educational institution (Q16)", "शैक्षणिक संस्थान में शिक्षा ग्रहण की स्थिति", "attending", p, C.ATTENDING) +
       sel("Highest educational level attained (Q17)", "प्राप्त शिक्षा का उच्चतम स्तर", "education", p, C.EDUCATION, { show: "notNeverAttended" }) +
