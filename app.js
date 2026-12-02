@@ -897,6 +897,7 @@
   }
 
   function showPreview() {
+    if (!confirm("Show the sheet now? Make sure the details are correct — this renders the current answers.")) return;
     const input = sheetInput();
     const out = SHEET.render(input);
     updateMeta(out.pages, state.persons.length);

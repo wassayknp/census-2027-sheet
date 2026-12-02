@@ -231,6 +231,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
   border-radius: var(--radius) var(--radius) 0 0;
 }
 .preview-head strong { font-size: 15.5px; }
+.preview-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .options {
   background: var(--card);
   border: 1px solid var(--line);
