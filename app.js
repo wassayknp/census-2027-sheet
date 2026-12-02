@@ -896,8 +896,29 @@
       " · " + pages + (pages === 1 ? " page" : " pages") + " · A4 landscape";
   }
 
-  function showPreview() {
-    if (!confirm("Show the sheet now? Make sure the details are correct — this renders the current answers.")) return;
+  function confirmDanger(message) {
+    return new Promise((resolve) => {
+      const modal = $("#confirmModal");
+      $("#confirmMsg").textContent = message;
+      modal.hidden = false;
+      const ok = $("#confirmOk");
+      const cancel = $("#confirmCancel");
+      const cleanup = (val) => {
+        modal.hidden = true;
+        ok.removeEventListener("click", onOk);
+        cancel.removeEventListener("click", onCancel);
+        resolve(val);
+      };
+      const onOk = () => cleanup(true);
+      const onCancel = () => cleanup(false);
+      ok.addEventListener("click", onOk);
+      cancel.addEventListener("click", onCancel);
+    });
+  }
+
+  async function showPreview() {
+    const ok = await confirmDanger("Show the sheet now? This renders the current answers onto the A4 sheet.");
+    if (!ok) return;
     const input = sheetInput();
     const out = SHEET.render(input);
     updateMeta(out.pages, state.persons.length);
@@ -905,6 +926,8 @@
     root.innerHTML = out.canvases.map((c, i) =>
       '<figure class="page-img"><img alt="Sheet page ' + (i + 1) + '" src="' + c.toDataURL("image/jpeg", 0.9) + '">' +
       "<figcaption>" + (out.labels[i] || "Page " + (i + 1) + " of " + out.canvases.length) + "</figcaption></figure>").join("");
+    const es = $("#emptyState");
+    if (es) es.style.display = "none";
     stale = false;
     $("#refreshPreview").textContent = "Refresh sheet";
     return out;
@@ -1064,7 +1087,9 @@
       attachFlags($("#seCard"), state.household.flags);
       renderPerson();
       banner();
-      $("#previewRoot").innerHTML = '<p class="empty">Cleared. Start again from Step 1.</p>';
+      $("#previewRoot").innerHTML = '';
+      const es2 = $("#emptyState");
+      if (es2) { es2.style.display = ''; es2.querySelector('.empty').innerHTML = 'Cleared. Start again from Step 1.'; }
       $("#sheetMeta").textContent = "A4 landscape · all 40 questions";
       save();
     });

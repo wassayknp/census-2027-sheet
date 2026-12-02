@@ -161,8 +161,12 @@
         </div>
         <div class="preview-actions">
           <button class="btn ghost" id="refreshPreview">Show sheet</button>
-          <button class="btn" id="clearAll" type="button">Clear everything</button>
         </div>
+      </div>
+
+      <div class="empty-state" id="emptyState">
+        <p class="empty">Fill the details, then tap <strong>Show sheet</strong> to see the A4 pages.</p>
+        <button class="btn danger" id="clearAll" type="button">Clear everything</button>
       </div>
 
       <div class="options">
@@ -199,9 +203,7 @@
 
       <p class="legend"><span class="dot-red"></span>Red answers on the sheet mean <strong>correction needed (officer)</strong> — tap the small <strong>!</strong> beside any question to mark it.</p>
 
-      <div id="previewRoot" class="preview-root">
-        <p class="empty">Fill the details, then tap <strong>Show sheet</strong> to see the A4 pages.</p>
-      </div>
+      <div id="previewRoot" class="preview-root"></div>
     </aside>
   </div>
 </main>
@@ -219,6 +221,17 @@
 </footer>
 
 <div id="printRoot" class="print-root" aria-hidden="true"></div>
+
+<div class="modal-backdrop" id="confirmModal" hidden>
+  <div class="modal danger-modal" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+    <h3 id="confirmTitle">Show the sheet?</h3>
+    <p id="confirmMsg">This will render the current answers onto the A4 sheet.</p>
+    <div class="modal-actions">
+      <button class="btn ghost" id="confirmCancel" type="button">Cancel</button>
+      <button class="btn danger" id="confirmOk" type="button">Show sheet</button>
+    </div>
+  </div>
+</div>
 
 <script src="data.js"></script>
 <script src="sheet.js"></script>
