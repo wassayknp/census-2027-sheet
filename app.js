@@ -978,9 +978,14 @@
 
     $("#btnJpg").addEventListener("click", () => {
       const out = SHEET.render(sheetInput());
+      const seen = {};
       out.canvases.forEach((c, i) => {
         const who = out.pageNames && out.pageNames[i];
-        c.toBlob((blob) => download(blob, jpgName(who, i)), "image/jpeg", 0.92);
+        let name = jpgName(who, i);
+        /* A person spread over two pages would otherwise save the same file twice. */
+        if (seen[name]) name = name.replace(/\.jpg$/, "-page" + (i + 1) + ".jpg");
+        seen[name] = true;
+        c.toBlob((blob) => download(blob, name), "image/jpeg", 0.92);
       });
     });
 
