@@ -517,16 +517,42 @@ window.CENSUS_SHEET = (function () {
     ctx.restore();
   }
 
-  /* Side credit in the right margin: the India flag over the author's handle. */
+  /* Logo cache for the PDF. */
+  let logoImg = null;
+  let logoPromise = null;
+  function loadLogo() {
+    if (logoPromise) return logoPromise;
+    logoPromise = new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => { logoImg = img; resolve(img); };
+      img.onerror = () => resolve(null);
+      img.src = "icons/icon-192.png";
+    });
+    return logoPromise;
+  }
+
+  /* Side credit in the right margin: the logo with FORM below it. */
   function drawSideLogo(ctx) {
-    drawFlag(ctx, mm(PAGE.w - 5.8), mm(PAGE.h / 2 - 12), mm(4));
-    ctx.save();
-    ctx.translate(mm(PAGE.w - 3.4), mm(PAGE.h / 2 + 10));
-    ctx.rotate(-Math.PI / 2);
-    ctx.fillStyle = MUTED;
-    ctx.font = font(1.85, 700);
-    ctx.fillText("wassayknp", 0, -mm(1));
-    ctx.restore();
+    const x = mm(PAGE.w - 7.2);
+    const y = mm(PAGE.h / 2 - 16);
+    const size = mm(9);
+    if (logoImg) {
+      ctx.drawImage(logoImg, x, y, size, size);
+      ctx.fillStyle = NAVY;
+      ctx.font = font(2.0, 800);
+      ctx.textAlign = "center";
+      ctx.fillText("FORM", x + size / 2, y + size + mm(3.2));
+      ctx.textAlign = "left";
+    } else {
+      drawFlag(ctx, mm(PAGE.w - 5.8), mm(PAGE.h / 2 - 12), mm(4));
+      ctx.save();
+      ctx.translate(mm(PAGE.w - 3.4), mm(PAGE.h / 2 + 10));
+      ctx.rotate(-Math.PI / 2);
+      ctx.fillStyle = MUTED;
+      ctx.font = font(1.85, 700);
+      ctx.fillText("wassayknp", 0, -mm(1));
+      ctx.restore();
+    }
   }
 
   function drawFooter(ctx, meta) {
@@ -744,5 +770,5 @@ window.CENSUS_SHEET = (function () {
     return new Blob(chunks, { type: "application/pdf" });
   }
 
-  return { render, toPdf, answer };
+  return { render, toPdf, answer, loadLogo };
 })();

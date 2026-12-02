@@ -919,6 +919,7 @@
   async function showPreview() {
     const ok = await confirmDanger("Show the sheet now? This renders the current answers onto the A4 sheet.");
     if (!ok) return;
+    await SHEET.loadLogo();
     const input = sheetInput();
     const out = SHEET.render(input);
     updateMeta(out.pages, state.persons.length);
@@ -986,13 +987,15 @@
     $("#optBlankCols").addEventListener("change", syncBlank);
     $("#refreshPreview").addEventListener("click", showPreview);
 
-    $("#btnPdf").addEventListener("click", () => {
+    $("#btnPdf").addEventListener("click", async () => {
+      await SHEET.loadLogo();
       const out = SHEET.render(sheetInput());
       const blob = SHEET.toPdf(out.canvases);
       download(blob, fileName("pdf"));
     });
 
-    $("#btnPrint").addEventListener("click", () => {
+    $("#btnPrint").addEventListener("click", async () => {
+      await SHEET.loadLogo();
       const out = SHEET.render(sheetInput());
       const host = $("#printRoot");
       host.setAttribute("aria-hidden", "false");
@@ -1007,7 +1010,8 @@
       });
     });
 
-    $("#btnJpg").addEventListener("click", () => {
+    $("#btnJpg").addEventListener("click", async () => {
+      await SHEET.loadLogo();
       const out = SHEET.render(sheetInput());
       const seen = {};
       out.canvases.forEach((c, i) => {
@@ -1021,6 +1025,7 @@
     });
 
     $("#btnShare").addEventListener("click", async () => {
+      await SHEET.loadLogo();
       const out = SHEET.render(sheetInput());
       const blob = SHEET.toPdf(out.canvases);
       const file = new File([blob], fileName("pdf"), { type: "application/pdf" });
@@ -1105,6 +1110,7 @@
     attachFlags($("#seCard"), state.household.flags);
     bindPeople();
     bindSheetActions();
+    if (SHEET && SHEET.loadLogo) SHEET.loadLogo().catch(() => {});
     const card = document.createElement("div");
     card.id = "personForm";
     $("#personCard").appendChild(card);
