@@ -1139,7 +1139,7 @@
   }
   function isCompact() {
     const sel = $("#optLayout");
-    return !!sel && sel.value === "compact" && !$("#optBlank").checked;
+    return !!sel && sel.value === "compact";
   }
   function sheetInput() {
     return {
@@ -1158,7 +1158,8 @@
       const cols = Number($("#optBlankCols").value) || 4;
       $("#sheetMeta").textContent = "Blank sheet to fill by hand · " + cols +
         (cols === 1 ? " person column" : " person columns") +
-        " · " + pages + (pages === 1 ? " page" : " pages") + " · A4 landscape";
+        " · " + pages + (pages === 1 ? " page" : " pages") +
+        (isCompact() ? " · compact" : "") + " · A4 landscape";
       return;
     }
     if (isCompact()) {
@@ -1218,16 +1219,21 @@
     const mobile = idPart(h.mobile);
     return "CENSUS-" + name + (mobile ? "_" + mobile : "");
   }
+  /* Compact files carry _compact, so the two layouts never overwrite each other. */
   function fileName(ext) {
+    const compact = isCompact();
     if ($("#optBlank").checked) {
-      return "CENSUS-blank-sheet" + (ext.indexOf(".") > -1 ? "-" + ext : "." + ext);
+      return "CENSUS-BlankForm" + (compact ? "_compact" : "") + "." + ext;
     }
-    return baseName() + (ext.indexOf(".") > -1 ? "-" + ext : "." + ext);
+    return baseName() + (compact ? "_compact" : "") + "." + ext;
   }
   function jpgName(personName, pageIndex) {
-    if ($("#optBlank").checked) return "CENSUS-blank-sheet_page-" + (pageIndex + 1) + ".jpg";
+    const compact = isCompact();
+    if ($("#optBlank").checked) {
+      return "CENSUS-BlankForm" + (compact ? "_compact" : "") + "_page-" + (pageIndex + 1) + ".jpg";
+    }
     const who = slugName(personName) || "person" + (pageIndex + 1);
-    return baseName() + "_" + who + ".jpg";
+    return baseName() + "_" + who + (compact ? "_compact" : "") + ".jpg";
   }
 
   function download(blob, name) {
@@ -1256,7 +1262,7 @@
       $("#optHindi").disabled = compact;
       $("#hindiToggle").classList.toggle("is-disabled", compact);
       $("#sheetMeta").textContent = on
-        ? "Blank sheet to fill by hand · A4 landscape · all 40 questions"
+        ? "Blank sheet to fill by hand" + (compact ? " · compact · 4 people per page · English only" : " · A4 landscape · all 40 questions")
         : compact
           ? "Compact · 4 people on one A4 page · English only"
           : "A4 landscape · all 40 questions";

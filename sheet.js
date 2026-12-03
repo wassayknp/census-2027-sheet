@@ -667,8 +667,9 @@ window.CENSUS_SHEET = (function () {
     const probe = makeCanvas();
     const contentW = mm(PAGE.w - MARGIN * 2);
 
-    /* Compact: four people on one A4 page, English only. */
-    const compact = !!input.compact && !blank;
+    /* Compact: four people on one A4 page, English only. It works for a blank
+       sheet too, where the rows still leave a line to write on. */
+    const compact = !!input.compact;
     const showHindi = !!input.hindi && !compact;
     const baseT = compact ? T_COMPACT : T;
     const ratio = compact ? 0.36 : persons.length <= 1 ? 0.44 : persons.length === 2 ? 0.33 : 0.31;
@@ -695,7 +696,7 @@ window.CENSUS_SHEET = (function () {
           flags: shown.map((p) => isFlagged(p.flags, keys))
         };
         const measured = Object.assign(row, measureRow(probe.ctx, row, colW, showHindi, qW, t));
-        if (blank) measured.h = Math.max(measured.h, mm(6.2) * s);
+        if (blank) measured.h = Math.max(measured.h, mm(compact ? 2.4 : 6.2) * s);
         return measured;
       });
 
