@@ -1,10 +1,10 @@
 /* Network first, cache as the offline fallback: a new version reaches phones on
    the next online visit, and the sheet still opens at the enumerator's table. */
-const CACHE = "census2027-v26";
+const CACHE = "census2027-v27";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll([
-    "./", "index.html", "styles.css", "data.js", "translit.js", "sheet.js", "app.js",
+    "./", "index.html", "styles.css", "data.js", "hindi.js", "translit.js", "sheet.js", "app.js",
     "icons/india-flag.svg", "icons/icon-192.png"
   ])).then(() => self.skipWaiting()));
 });

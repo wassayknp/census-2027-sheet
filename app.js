@@ -1141,12 +1141,18 @@
     const sel = $("#optLayout");
     return !!sel && sel.value === "compact";
   }
+  function sheetLang() {
+    const el = $("#optLang");
+    return el && el.value === "hi" ? "hi" : "en";
+  }
   function sheetInput() {
+    const hi = sheetLang() === "hi";
     return {
       household: state.household,
       persons: state.persons,
       fullIds: $("#optFullIds").checked,
-      hindi: $("#optHindi").checked && !isCompact(),
+      lang: hi ? "hi" : "en",
+      hindi: $("#optHindi").checked && !isCompact() && !hi,
       compact: isCompact(),
       blank: $("#optBlank").checked,
       blankCols: Number($("#optBlankCols").value) || 4,
@@ -1154,21 +1160,23 @@
     };
   }
   function updateMeta(pages, persons) {
+    const langLabel = sheetLang() === "hi" ? " · हिंदी" : "";
     if ($("#optBlank").checked) {
       const cols = Number($("#optBlankCols").value) || 4;
       $("#sheetMeta").textContent = "Blank sheet to fill by hand · " + cols +
         (cols === 1 ? " person column" : " person columns") +
         " · " + pages + (pages === 1 ? " page" : " pages") +
-        (isCompact() ? " · compact" : "") + " · A4 landscape";
+        (isCompact() ? " · compact" : "") + langLabel + " · A4 landscape";
       return;
     }
     if (isCompact()) {
       $("#sheetMeta").textContent = "Compact · " + persons + (persons === 1 ? " person" : " persons") +
-        " · " + pages + (pages === 1 ? " page" : " pages") + " · English only · A4 landscape";
+        " · " + pages + (pages === 1 ? " page" : " pages") +
+        (sheetLang() === "hi" ? " · हिंदी" : " · English only") + " · A4 landscape";
       return;
     }
     $("#sheetMeta").textContent = persons + (persons === 1 ? " person" : " persons") +
-      " · " + pages + (pages === 1 ? " page" : " pages") + " · A4 landscape";
+      " · " + pages + (pages === 1 ? " page" : " pages") + langLabel + " · A4 landscape";
   }
 
   function confirmDanger(message) {
@@ -1222,18 +1230,20 @@
   /* Compact files carry _compact, so the two layouts never overwrite each other. */
   function fileName(ext) {
     const compact = isCompact();
+    const hindi = sheetLang() === "hi" ? "_hindi" : "";
     if ($("#optBlank").checked) {
-      return "CENSUS-BlankForm" + (compact ? "_compact" : "") + "." + ext;
+      return "CENSUS-BlankForm" + hindi + (compact ? "_compact" : "") + "." + ext;
     }
-    return baseName() + (compact ? "_compact" : "") + "." + ext;
+    return baseName() + hindi + (compact ? "_compact" : "") + "." + ext;
   }
   function jpgName(personName, pageIndex) {
     const compact = isCompact();
+    const hindi = sheetLang() === "hi" ? "_hindi" : "";
     if ($("#optBlank").checked) {
-      return "CENSUS-BlankForm" + (compact ? "_compact" : "") + "_page-" + (pageIndex + 1) + ".jpg";
+      return "CENSUS-BlankForm" + hindi + (compact ? "_compact" : "") + "_page-" + (pageIndex + 1) + ".jpg";
     }
     const who = slugName(personName) || "person" + (pageIndex + 1);
-    return baseName() + "_" + who + (compact ? "_compact" : "") + ".jpg";
+    return baseName() + hindi + "_" + who + (compact ? "_compact" : "") + ".jpg";
   }
 
   function download(blob, name) {
@@ -1258,19 +1268,25 @@
     const syncBlank = () => {
       const on = $("#optBlank").checked;
       const compact = isCompact();
+      const hindi = sheetLang() === "hi";
       $("#blankColsRow").classList.toggle("is-hidden", !on);
-      $("#optHindi").disabled = compact;
-      $("#hindiToggle").classList.toggle("is-disabled", compact);
+      /* A compact sheet and a Hindi sheet have no room for a second line. */
+      const noSecondLine = compact || hindi;
+      $("#optHindi").disabled = noSecondLine;
+      $("#hindiToggle").classList.toggle("is-disabled", noSecondLine);
+      const langLabel = hindi ? " · हिंदी" : "";
       $("#sheetMeta").textContent = on
-        ? "Blank sheet to fill by hand" + (compact ? " · compact · 4 people per page · English only" : " · A4 landscape · all 40 questions")
+        ? "Blank sheet to fill by hand" + (compact ? " · compact · 4 people per page" : "") + langLabel + " · A4 landscape"
         : compact
-          ? "Compact · 4 people on one A4 page · English only"
-          : "A4 landscape · all 40 questions";
+          ? "Compact · 4 people on one A4 page" + (hindi ? " · हिंदी" : " · English only")
+          : "A4 landscape · all 40 questions" + langLabel;
       markSheetStale();
     };
     $("#optBlank").addEventListener("change", syncBlank);
     $("#optBlankCols").addEventListener("change", syncBlank);
     $("#optLayout").addEventListener("change", syncBlank);
+    const langPick = $("#optLang");
+    if (langPick) langPick.addEventListener("change", syncBlank);
     syncBlank();
     $("#refreshPreview").addEventListener("click", showPreview);
 

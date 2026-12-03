@@ -194,6 +194,13 @@
 
       <div class="options">
         <label class="opt-row layout-row">
+          <span>Sheet language</span>
+          <select id="optLang">
+            <option value="en" selected>English</option>
+            <option value="hi">हिंदी · Hindi</option>
+          </select>
+        </label>
+        <label class="opt-row layout-row">
           <span>Sheet layout</span>
           <select id="optLayout">
             <option value="compact" selected>Compact · 4 people on one A4 page</option>
@@ -206,7 +213,7 @@
         </label>
         <label class="toggle" id="hindiToggle">
           <input type="checkbox" id="optHindi" checked />
-          <span>Show Hindi under each question <small>हिंदी · the compact layout always prints English only</small></span>
+          <span>Show Hindi under each question <small>हिंदी · a second line under every question · not used on compact or Hindi sheets</small></span>
         </label>
         <label class="toggle">
           <input type="checkbox" id="optBlank" />
@@ -273,6 +280,7 @@
 </div>
 
 <script src="data.js"></script>
+<script src="hindi.js"></script>
 <script src="translit.js"></script>
 <script src="sheet.js"></script>
 <script src="app.js"></script>
