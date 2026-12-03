@@ -644,17 +644,16 @@
     const done = answers.filter(Boolean).length;
     return { done, total, pct: total ? Math.round((done / total) * 100) : 0 };
   }
-  /* Red under a third, amber under two thirds, blue almost there, green at 100. */
-  function pctClass(pct) {
-    if (pct >= 100) return "full";
-    if (pct >= 67) return "high";
-    if (pct >= 34) return "mid";
-    return "low";
+  /* Bright red at 0% through orange and yellow to green at 100%. */
+  function pctColor(pct) {
+    const v = Math.max(0, Math.min(100, pct));
+    return "hsl(" + Math.round(v * 1.25) + ", 85%, 46%)";
   }
-  function pctChip(p) {
+  function pctBar(p) {
     const c = completion(p);
-    return '<span class="pct ' + pctClass(c.pct) + '" title="' + c.done + " of " + c.total +
-      ' answers filled">' + c.pct + "%</span>";
+    return '<span class="tab-progress" title="' + c.done + " of " + c.total + ' answers filled">' +
+      '<span class="tab-bar"><i style="width:' + c.pct + "%;background:" + pctColor(c.pct) + '"></i></span>' +
+      '<span class="tab-pct">' + c.pct + "%</span></span>";
   }
 
   /* ---------- tabs ---------- */
@@ -683,10 +682,11 @@
         (p.id === state.activeId ? "true" : "false") + '">' +
         "<b>" + esc(p.name || "Person " + (i + 1)) + "</b>" +
         (rel ? '<span class="tab-rel">' + esc(rel) + "</span>" : "") +
-        '<span class="tab-meta">' +
-          (p.sex ? '<span class="sex-chip ' + sexClass(p.sex) + '">' + esc(p.sex) + "</span>" : "") +
-          pctChip(p) +
-        "</span></button>";
+        (p.sex
+          ? '<span class="tab-meta"><span class="sex-chip ' + sexClass(p.sex) + '">' + esc(p.sex) + "</span></span>"
+          : "") +
+        pctBar(p) +
+        "</button>";
     }).join("");
   }
 
@@ -712,12 +712,17 @@
   /* The active tab's percentage follows the typing without redrawing the row. */
   function updateTabProgress() {
     const p = active();
-    const chip = document.querySelector('.tab[data-person="' + p.id + '"] .pct');
-    if (!chip) return;
+    const wrap = document.querySelector('.tab[data-person="' + p.id + '"] .tab-progress');
+    if (!wrap) return;
     const c = completion(p);
-    chip.textContent = c.pct + "%";
-    chip.className = "pct " + pctClass(c.pct);
-    chip.title = c.done + " of " + c.total + " answers filled";
+    const bar = wrap.querySelector("i");
+    if (bar) {
+      bar.style.width = c.pct + "%";
+      bar.style.background = pctColor(c.pct);
+    }
+    const label = wrap.querySelector(".tab-pct");
+    if (label) label.textContent = c.pct + "%";
+    wrap.title = c.done + " of " + c.total + " answers filled";
   }
 
   /* ---------- red “correction needed” marks ---------- */
