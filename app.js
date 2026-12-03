@@ -199,6 +199,8 @@
       ' autocomplete="off" value="' + esc(p[key]) + '"' +
       (o.placeholder ? ' placeholder="' + esc(o.placeholder) + '"' : "") +
       (o.list ? ' list="' + o.list + '"' : "") +
+      (o.maxlength ? ' maxlength="' + o.maxlength + '"' : "") +
+      (o.pattern ? ' pattern="' + esc(o.pattern) + '"' : "") +
       (o.max ? ' min="0" max="' + o.max + '"' : "") + ">" +
       (o.hint ? '<span class="inline-note">' + o.hint + "</span>" : ""));
   }
@@ -307,8 +309,12 @@
       return radios(q.label + " (Q" + q.n + ")", "", "drivingLicence", p,
         ["Yes, available", "No", "Not yet applied"]);
     }
-    return txt(q.label + " (Q" + q.n + ")", "यदि उपलब्ध हो",
-      kind + "No", p, { placeholder: kind === "aadhaar" ? "12 digits" : kind === "mobile" ? "10 digits" : "Number", max: "", hint: "" });
+    const spec = kind === "mobile"
+      ? { placeholder: "10 digits, starts 5–9", maxlength: 10, pattern: "[5-9][0-9]{9}", hint: "10 digits, starting with 5, 6, 7, 8 or 9." }
+      : kind === "aadhaar"
+        ? { placeholder: "12 digits", maxlength: 12, pattern: "[0-9]{12}", hint: "Aadhaar numbers are 12 digits." }
+        : { placeholder: "Number", hint: "" };
+    return txt(q.label + " (Q" + q.n + ")", "यदि उपलब्ध हो", kind + "No", p, spec);
   }
 
   function personFormHTML(p) {
@@ -564,6 +570,12 @@
     const el = e.target;
     const key = el.getAttribute("data-key");
     if (!key) return;
+    /* Mobile: 10 digits starting 5–9. Aadhaar: 12 digits. */
+    if (key === "mobileNo" || key === "aadhaarNo") {
+      const len = key === "aadhaarNo" ? 12 : 10;
+      const digits = el.value.replace(/\D+/g, "").slice(0, len);
+      if (digits !== el.value) el.value = digits;
+    }
     const p = active();
     if (el.type === "checkbox" && el.getAttribute("data-kind") === "multi") {
       const arr = Array.isArray(p[key]) ? p[key].slice() : [];
@@ -684,6 +696,10 @@
     });
     Object.keys(fields).forEach((id) => {
       document.getElementById(id).addEventListener("input", (e) => {
+        if (id === "hMobile") {
+          const digits = e.target.value.replace(/\D+/g, "").slice(0, 10);
+          if (digits !== e.target.value) e.target.value = digits;
+        }
         h[fields[id]] = e.target.value;
         save();
         markSheetStale();
@@ -910,12 +926,17 @@
     const btn = $("#refreshPreview");
     if (btn) btn.textContent = "Show sheet";
   }
+  function isCompact() {
+    const sel = $("#optLayout");
+    return !!sel && sel.value === "compact" && !$("#optBlank").checked;
+  }
   function sheetInput() {
     return {
       household: state.household,
       persons: state.persons,
       fullIds: $("#optFullIds").checked,
-      hindi: $("#optHindi").checked,
+      hindi: $("#optHindi").checked && !isCompact(),
+      compact: isCompact(),
       blank: $("#optBlank").checked,
       blankCols: Number($("#optBlankCols").value) || 4,
       refIso: refISO()
@@ -927,6 +948,11 @@
       $("#sheetMeta").textContent = "Blank sheet to fill by hand · " + cols +
         (cols === 1 ? " person column" : " person columns") +
         " · " + pages + (pages === 1 ? " page" : " pages") + " · A4 landscape";
+      return;
+    }
+    if (isCompact()) {
+      $("#sheetMeta").textContent = "Compact · " + persons + (persons === 1 ? " person" : " persons") +
+        " · " + pages + (pages === 1 ? " page" : " pages") + " · English only · A4 landscape";
       return;
     }
     $("#sheetMeta").textContent = persons + (persons === 1 ? " person" : " persons") +
@@ -1014,14 +1040,21 @@
     $("#optHindi").addEventListener("change", markSheetStale);
     const syncBlank = () => {
       const on = $("#optBlank").checked;
+      const compact = isCompact();
       $("#blankColsRow").classList.toggle("is-hidden", !on);
+      $("#optHindi").disabled = compact;
+      $("#hindiToggle").classList.toggle("is-disabled", compact);
       $("#sheetMeta").textContent = on
         ? "Blank sheet to fill by hand · A4 landscape · all 40 questions"
-        : "A4 landscape · all 40 questions";
+        : compact
+          ? "Compact · 4 people on one A4 page · English only"
+          : "A4 landscape · all 40 questions";
       markSheetStale();
     };
     $("#optBlank").addEventListener("change", syncBlank);
     $("#optBlankCols").addEventListener("change", syncBlank);
+    $("#optLayout").addEventListener("change", syncBlank);
+    syncBlank();
     $("#refreshPreview").addEventListener("click", showPreview);
 
     $("#btnPdf").addEventListener("click", async () => {
@@ -1137,9 +1170,63 @@
     });
   }
 
+  /* ---------- typing language: English letters become the chosen script ---------- */
+  const LANG_KEY = "census2027.lang";
+  let typingLang = "en";
+
+  function initLanguage() {
+    const T = window.CENSUS_TRANSLIT;
+    const pick = $("#langPick");
+    if (!T || !pick) return;
+    try { typingLang = localStorage.getItem(LANG_KEY) || "en"; } catch (e) { typingLang = "en"; }
+    if (!T.LANGUAGES.some((l) => l.code === typingLang)) typingLang = "en";
+    pick.innerHTML = T.LANGUAGES.map((l) =>
+      '<option value="' + l.code + '">' + esc(l.label) + "</option>").join("");
+    pick.value = typingLang;
+    pick.addEventListener("change", () => {
+      typingLang = pick.value;
+      try { localStorage.setItem(LANG_KEY, typingLang); } catch (e) { /* private mode */ }
+      pick.blur();
+    });
+
+    const skip = { hSeId: 1, hMobile: 1 };
+    const typingField = (el) => {
+      if (!el || !el.tagName) return false;
+      if (el.tagName === "TEXTAREA") return true;
+      if (el.tagName !== "INPUT") return false;
+      const type = (el.getAttribute("type") || "text").toLowerCase();
+      if (type !== "text") return false;
+      return !skip[el.id];
+    };
+    let converting = false;
+
+    /* Convert the word just finished (a space or punctuation was typed). */
+    document.addEventListener("input", (e) => {
+      if (converting || typingLang === "en") return;
+      const el = e.target;
+      if (!typingField(el)) return;
+      converting = true;
+      T.convertBeforeCaret(el, typingLang);
+      converting = false;
+    }, true);
+
+    /* Finish the last word when the field is left. */
+    const finish = (e) => {
+      if (typingLang === "en") return;
+      const el = e.target;
+      if (!typingField(el)) return;
+      if (T.convertAll(el, typingLang)) {
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+    };
+    document.addEventListener("change", finish, true);
+    document.addEventListener("focusout", finish, true);
+  }
+
   /* ---------- boot ---------- */
   function boot() {
     banner();
+    initLanguage();
     bindHousehold();
     renderEnumBlock();
     bindEnumBlock();

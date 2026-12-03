@@ -24,6 +24,10 @@
     </div>
   </div>
   <div class="bar-actions">
+    <label class="lang-wrap" title="Type in your own language">
+      <span class="lang-label">Typing</span>
+      <select id="langPick" class="lang-pick" aria-label="Typing language"></select>
+    </label>
     <span id="saveState" class="saved" role="status">Saved on this phone</span>
   </div>
 </header>
@@ -96,8 +100,8 @@
               <input id="hHead" type="text" autocomplete="off" placeholder="Name of the head" data-key="head" />
             </label>
             <label class="field">
-              <span class="lab">Mobile number <small>मोबाइल नंबर (पहले चरण वाला)</small></span>
-              <input id="hMobile" type="tel" inputmode="numeric" autocomplete="tel" placeholder="10 digits" data-key="mobile" />
+              <span class="lab">Mobile number <small>मोबाइल नंबर — 10 digits, starting 5–9</small></span>
+              <input id="hMobile" type="tel" inputmode="numeric" autocomplete="tel" maxlength="10" pattern="[5-9][0-9]{9}" placeholder="10 digits" data-key="mobile" />
             </label>
             <label class="field" id="seIdField">
               <span class="lab">SE ID <small>स्व-गणना आईडी</small></span>
@@ -170,13 +174,20 @@
       </div>
 
       <div class="options">
+        <label class="opt-row layout-row">
+          <span>Sheet layout</span>
+          <select id="optLayout">
+            <option value="standard">Standard · 40 questions in full</option>
+            <option value="compact">Compact · 4 people on one A4 page</option>
+          </select>
+        </label>
         <label class="toggle">
           <input type="checkbox" id="optFullIds" />
           <span>Print full ID numbers <small>Aadhaar, voter ID, passport</small></span>
         </label>
-        <label class="toggle">
+        <label class="toggle" id="hindiToggle">
           <input type="checkbox" id="optHindi" checked />
-          <span>Show Hindi under each question <small>हिंदी</small></span>
+          <span>Show Hindi under each question <small>हिंदी · the compact layout always prints English only</small></span>
         </label>
         <label class="toggle">
           <input type="checkbox" id="optBlank" />
@@ -216,7 +227,8 @@
       <button class="btn ghost" id="btnShareApp" type="button">Share this app</button>
       <a class="btn ghost" href="https://se.census.gov.in/" target="_blank" rel="noopener">Open se.census.gov.in</a>
     </div>
-    <p class="foot-note"><strong>Disclaimer:</strong> this is not an official Census form and has no connection to the Government of India. It only helps you prepare. Your answers count only on <a href="https://se.census.gov.in/" target="_blank" rel="noopener">se.census.gov.in</a> during your state's self-enumeration days, or when you give them to the enumerator. Everything you type stays in this browser.</p>
+    <p class="foot-note"><strong>Disclaimer:</strong> this is not an official Census form and has no connection to the Government of India. It only helps you prepare. Your answers count only on <a href="https://se.census.gov.in/" target="_blank" rel="noopener">se.census.gov.in</a> during your state's self-enumeration days, or when you give them to the enumerator.</p>
+    <p class="foot-note privacy"><strong>Your data stays on your device.</strong> Everything you type — names, dates of birth, Aadhaar, mobile numbers, answers — is saved only in this browser on this phone or computer. The site has no server, no account, no login, no analytics and no cookies, and it never uploads, transmits or collects your answers. Closing the tab keeps the data here; <strong>Clear everything</strong> or clearing this site's data in your browser deletes it for good. In the spirit of the Digital Personal Data Protection Act, 2023, the data is yours and stays under your control: the only time it leaves the device is when you yourself download a PDF or press Share. Use your own device, and avoid a shared or public computer for Aadhaar numbers.</p>
   </div>
 </footer>
 
@@ -234,6 +246,7 @@
 </div>
 
 <script src="data.js"></script>
+<script src="translit.js"></script>
 <script src="sheet.js"></script>
 <script src="app.js"></script>
 </body>

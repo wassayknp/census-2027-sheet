@@ -35,17 +35,31 @@ window.CENSUS_SHEET = (function () {
     qSize: 2.6, qLine: 2.95,
     hiSize: 2.1, hiLine: 2.35,
     pSize: 2.6, pLine: 2.95,
+    nameSize: 2.75, subSize: 2.15, qHead: 2.6,
     padY: 0.6, rowPad: 0.55,
     headH: 36.5, tableHeadH: 7.6, footerH: 16.5
   };
 
-  function scaleT(s) {
+  /* Compact: the same 40 questions for four people, all English, on one A4
+     landscape page. Smaller type and very little padding inside a row. */
+  const T_COMPACT = {
+    qSize: 1.95, qLine: 2.25,
+    hiSize: 0, hiLine: 0,
+    pSize: 1.95, pLine: 2.25,
+    nameSize: 2.05, subSize: 1.7, qHead: 1.95,
+    padY: 0.3, rowPad: 0.3,
+    headH: 36.5, tableHeadH: 6.2, footerH: 16.5
+  };
+
+  function scaleT(s, base) {
+    const b = base || T;
     return {
-      qSize: T.qSize * s, qLine: T.qLine * s,
-      hiSize: T.hiSize * s, hiLine: T.hiLine * s,
-      pSize: T.pSize * s, pLine: T.pLine * s,
-      padY: T.padY * s, rowPad: T.rowPad * s,
-      headH: T.headH, tableHeadH: T.tableHeadH, footerH: T.footerH
+      qSize: b.qSize * s, qLine: b.qLine * s,
+      hiSize: b.hiSize * s, hiLine: b.hiLine * s,
+      pSize: b.pSize * s, pLine: b.pLine * s,
+      nameSize: b.nameSize * s, subSize: b.subSize * s, qHead: b.qHead * s,
+      padY: b.padY * s, rowPad: b.rowPad * s,
+      headH: b.headH, tableHeadH: b.tableHeadH, footerH: b.footerH
     };
   }
 
@@ -400,21 +414,21 @@ window.CENSUS_SHEET = (function () {
     return y + boxH + mm(2.4);
   }
 
-  function drawTableHead(ctx, persons, y, qW, colW, x) {
-    const h = mm(T.tableHeadH);
+  function drawTableHead(ctx, persons, y, qW, colW, x, t) {
+    const h = mm(t.tableHeadH);
     ctx.fillStyle = HEAD_BG;
     ctx.fillRect(x, y, qW + colW * persons.length, h);
     ctx.fillStyle = NAVY;
-    ctx.font = font(2.6, 800);
-    ctx.fillText("Question", x + mm(1.4), y + mm(2.2));
+    ctx.font = font(t.qHead, 800);
+    ctx.fillText("Question", x + mm(1.4), y + h * 0.3);
     persons.forEach((p, i) => {
       const px = x + qW + colW * i + mm(1.4);
-      ctx.font = font(2.75, 800);
-      ctx.fillText(truncate(ctx, p.name || "Person " + (i + 1), colW - mm(3)), px, y + mm(1.4));
-      ctx.font = font(2.15, 400);
+      ctx.font = font(t.nameSize, 800);
+      ctx.fillText(truncate(ctx, p.name || "Person " + (i + 1), colW - mm(3)), px, y + h * 0.14);
+      ctx.font = font(t.subSize, 400);
       ctx.fillStyle = MUTED;
       const bits = [p.relation, p.sex].filter(Boolean).join(" · ");
-      ctx.fillText(truncate(ctx, bits || " ", colW - mm(3)), px, y + mm(4.4));
+      ctx.fillText(truncate(ctx, bits || " ", colW - mm(3)), px, y + h * 0.62);
       ctx.fillStyle = NAVY;
     });
     return y + h;
@@ -627,15 +641,21 @@ window.CENSUS_SHEET = (function () {
     const probe = makeCanvas();
     const contentW = mm(PAGE.w - MARGIN * 2);
 
-    const ratio = persons.length <= 1 ? 0.44 : persons.length === 2 ? 0.33 : 0.31;
-    const qW = Math.min(mm(120), Math.max(mm(58), contentW * ratio));
+    /* Compact: four people on one A4 page, English only. */
+    const compact = !!input.compact && !blank;
+    const showHindi = !!input.hindi && !compact;
+    const baseT = compact ? T_COMPACT : T;
+    const ratio = compact ? 0.36 : persons.length <= 1 ? 0.44 : persons.length === 2 ? 0.33 : 0.31;
+    const qW = Math.min(mm(compact ? 112 : 120), Math.max(mm(58), contentW * ratio));
 
     const blocks = [];
     for (let i = 0; i < persons.length; i += MAX_PERSONS) blocks.push(persons.slice(i, i + MAX_PERSONS));
     if (!blocks.length) blocks.push([]);
 
     const headH = headerHeight(household, blank);
-    const avail = mm(PAGE.h) - headH - mm(T.footerH) - mm(T.tableHeadH);
+    const avail = mm(PAGE.h) - headH - mm(T.footerH) - mm(baseT.tableHeadH);
+    const maxPages = compact ? 1 : 2;
+    const minScale = compact ? 0.66 : 0.8;
     const ready = [];
     blocks.forEach((group, blockIndex) => {
       const shown = group.length ? group : [{}];
@@ -643,7 +663,7 @@ window.CENSUS_SHEET = (function () {
       let scale = 1;
       let pages = [C.QUESTIONS];
       for (;;) {
-        const t = scaleT(scale);
+        const t = scaleT(scale, baseT);
         const rows = C.QUESTIONS.map((q) => {
           const keys = C.QUESTION_FIELDS[q.n] || [];
           const row = {
@@ -651,15 +671,15 @@ window.CENSUS_SHEET = (function () {
             values: shown.map((p) => answer(q.n, p, opts)),
             flags: shown.map((p) => isFlagged(p.flags, keys))
           };
-          const measured = Object.assign(row, measureRow(probe.ctx, row, colW, input.hindi, qW, t));
+          const measured = Object.assign(row, measureRow(probe.ctx, row, colW, showHindi, qW, t));
           if (blank) measured.h = Math.max(measured.h, mm(6.2) * scale);
           return measured;
         });
         pages = paginate(rows, avail);
-        if (pages.length <= 2 || scale <= 0.8) break;
-        scale = Math.max(0.8, scale - 0.04);
+        if (pages.length <= maxPages || scale <= minScale) break;
+        scale = Math.max(minScale, scale - (compact ? 0.02 : 0.04));
       }
-      const t = scaleT(scale);
+      const t = scaleT(scale, baseT);
       pages.forEach((pageRows) => ready.push({ group, shown, rowsPage: pageRows, colW, qW, blockIndex, t }));
     });
 
@@ -692,8 +712,8 @@ window.CENSUS_SHEET = (function () {
       const w = contentW;
       let y = drawHeader(ctx, household, input.refIso, label, blank);
       const tableTop = y;
-      y = drawTableHead(ctx, page.shown, y, page.qW, page.colW, x);
-      const endY = drawRows(ctx, page.rowsPage, page.shown, y, page.qW, page.colW, x, input.hindi, blank, page.t);
+      y = drawTableHead(ctx, page.shown, y, page.qW, page.colW, x, page.t);
+      const endY = drawRows(ctx, page.rowsPage, page.shown, y, page.qW, page.colW, x, showHindi, blank, page.t);
 
       ctx.strokeStyle = "#aab4c4";
       ctx.lineWidth = 1;

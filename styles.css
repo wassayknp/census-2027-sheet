@@ -43,6 +43,27 @@ small { font-weight: 400; }
 .mark { border-radius: 8px; background: #fff; flex: none; }
 .brand-text h1 { font-size: 16px; font-weight: 700; letter-spacing: .2px; }
 .brand-text p { font-size: 11.5px; color: #c9d4ea; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bar-actions { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.lang-wrap { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.lang-label { font-size: 11px; color: #c9d4ea; letter-spacing: .3px; }
+.lang-pick {
+  width: auto;
+  min-height: 34px;
+  padding: 5px 26px 5px 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #fff;
+  background-color: rgba(255,255,255,.14);
+  border: 1px solid rgba(255,255,255,.3);
+  border-radius: 999px;
+  background-image:
+    linear-gradient(45deg, transparent 50%, #dbe5f8 50%),
+    linear-gradient(135deg, #dbe5f8 50%, transparent 50%);
+  background-position: calc(100% - 16px) 52%, calc(100% - 12px) 52%;
+  background-size: 4px 4px, 4px 4px;
+}
+.lang-pick:hover { background-color: rgba(255,255,255,.2); border-color: rgba(255,255,255,.45); }
+.lang-pick option { color: var(--ink); background: #fff; }
 .saved {
   display: inline-block;
   padding: 5px 10px;
@@ -293,6 +314,11 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
 .toggle small { display: block; color: var(--muted); font-size: 11.5px; }
 .opt-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 0 10px 30px; font-size: 13.5px; }
 .opt-row select { width: auto; max-width: 150px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; font: inherit; background: #fff; color: var(--ink); }
+.opt-row.layout-row { padding-left: 0; padding-top: 6px; }
+.layout-row > span { font-weight: 600; color: #2b3446; }
+.layout-row select { max-width: 64%; font-size: 12.5px; }
+.toggle.is-disabled { opacity: .5; }
+.toggle.is-disabled small { color: var(--muted); }
 
 .export-grid {
   display: grid; gap: 8px; grid-template-columns: 1fr 1fr;
@@ -534,6 +560,21 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
 .foot-actions .btn { text-decoration: none; }
 .foot-note { font-size: 11.5px; line-height: 1.5; color: var(--muted); }
 .foot-note strong { color: #2b3446; }
+.foot-note.privacy {
+  margin-top: 2px;
+  padding: 11px 13px;
+  border: 1px solid #d9e5fa;
+  border-radius: 12px;
+  background: #f5f9ff;
+  color: #45526b;
+}
+.foot-note.privacy strong { color: var(--navy); }
+
+@media (max-width: 560px) {
+  .lang-label { display: none; }
+  .saved { font-size: 10.5px; padding: 4px 8px; }
+  .bar-actions { gap: 6px; }
+}
 
 .print-root { display: none; }
 
