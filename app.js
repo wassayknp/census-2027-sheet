@@ -67,6 +67,7 @@
               np.dobM = parts[1] || "";
               np.dobD = parts[2] || "";
             }
+            if (np.dobD && np.dobD.length === 1) np.dobD = "0" + np.dobD;
             if (!np.dob && np.dobY) np.dob = composeDob(np);
             if (!np.hasDisability && Array.isArray(np.disabilities) && np.disabilities.length) {
               np.hasDisability = "Yes";
@@ -132,7 +133,9 @@
     const y = String(p.dobY || "").trim();
     if (!/^\d{4}$/.test(y)) return "";
     const mo = String(p.dobM || "").trim();
-    return mo ? y + "-" + mo : y;
+    const d = String(p.dobD || "").trim();
+    if (!mo) return y;
+    return d ? y + "-" + mo + "-" + d : y + "-" + mo;
   }
   function ageFrom(dob, ref) {
     const b = parseDob(dob);
@@ -254,19 +257,49 @@
     }
     return s;
   }
-  /* Q4 date of birth: one field with two drop-downs, so a month alone (MM)
-     or a month and year (MM/YYYY) can be given — no spinner arrows. */
+  function daysInMonth(month, year) {
+    const m = Number(month);
+    if (!m) return 31;
+    if (m === 2) {
+      const y = Number(year);
+      const leap = y ? (y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0)) : false;
+      return leap ? 29 : 28;
+    }
+    return [4, 6, 9, 11].indexOf(m) !== -1 ? 30 : 31;
+  }
+  function dayOptions(selected, month, year) {
+    const max = daysInMonth(month, year);
+    let s = '<option value="">— day —</option>';
+    for (let d = 1; d <= max; d++) {
+      const val = ("0" + d).slice(-2);
+      s += '<option value="' + val + '"' + (selected === val ? " selected" : "") + ">" + val + "</option>";
+    }
+    return s;
+  }
+  /* Q4 date of birth: one field with DD, MM and YYYY drop-downs, so a full
+     date, a month and year, or the year alone can be given — no spinner arrows. */
   function dobFields(p) {
     return '<div class="field dob-single">' +
-      '<span class="lab">Date of birth (Q4) <small>जन्म तिथि — month, or month &amp; year</small></span>' +
+      '<span class="lab">Date of birth (Q4) <small>जन्म तिथि — DD / MM / YYYY</small></span>' +
       '<div class="dob-inline">' +
+        '<label class="dob-part"><span class="dob-tag">Day</span>' +
+          '<select data-key="dobD">' + dayOptions(p.dobD, p.dobM, p.dobY) + '</select></label>' +
         '<label class="dob-part"><span class="dob-tag">Month</span>' +
           '<select data-key="dobM">' + monthOptions(p.dobM) + '</select></label>' +
         '<label class="dob-part"><span class="dob-tag">Year</span>' +
           '<select data-key="dobY">' + yearOptions(p.dobY) + '</select></label>' +
       '</div>' +
-      '<span class="inline-note">The month on its own is allowed. Add the year to work out the age.</span>' +
+      '<span class="inline-note">Leave the day and month blank when they are not known — the year alone gives the age.</span>' +
       "</div>";
+  }
+  /* The day list follows the month and year, so 31 February cannot be picked. */
+  function syncDayOptions(p, card) {
+    const el = card && card.querySelector('[data-key="dobD"]');
+    if (!el) return;
+    const max = daysInMonth(p.dobM, p.dobY);
+    if (p.dobD && Number(p.dobD) > max) p.dobD = "";
+    el.innerHTML = dayOptions(p.dobD, p.dobM, p.dobY);
+    el.value = p.dobD || "";
   }
   function group(label, hi, inner) {
     return '<div class="qgroup"><h4>' + esc(label) + (hi ? " <small>" + esc(hi) + "</small>" : "") +
@@ -319,6 +352,7 @@
 
   function personFormHTML(p) {
     const s = [];
+    s.push('<p class="req-note" data-reqnote hidden></p>');
     s.push('<section class="section"><h3>Who they are · Q1–7</h3><div class="grid">');
     s.push(txt("Name of the person (Q1)", "व्यक्ति का नाम", "name", p, { placeholder: "Full name" }));
     s.push(sel("Relationship to head (Q2)", "मुखिया से संबंध", "relation", p, C.RELATIONS));
@@ -432,7 +466,100 @@
     covidInIndia: (p) => p.covidLocation === "Within India"
   };
 
+  /* ---------- compulsory items in the notified 40-question schedule ----------
+     The census schedule asks these of everyone, or of that group. Identity
+     numbers marked "if available" (mobile, Aadhaar, voter ID, passport,
+     driving licence) are deliberately not compulsory. Nothing here blocks the
+     form: the app only lists what is still missing. */
+  const REQUIRED = [
+    { k: "name", q: 1, t: "Name" },
+    { k: "relation", q: 2, t: "Relationship" },
+    { k: "sex", q: 3, t: "Sex" },
+    { k: "dobY", q: 4, t: "Date of birth" },
+    { k: "marital", q: 5, t: "Marital status" },
+    { k: "ageAtMarriage", q: 6, t: "Age at marriage", when: (p) => everMarried(p) },
+    { k: "spouseName", q: 7, t: "Spouse name", when: (p) => everMarried(p) },
+    { k: "nationality", q: 8, t: "Nationality" },
+    { k: "religion", q: 9, t: "Religion" },
+    { k: "casteCategory", q: 10, t: "SC / ST / Caste" },
+    { k: "fatherName", q: 11, t: "Father's name" },
+    { k: "motherName", q: 12, t: "Mother's name" },
+    { k: "hasDisability", q: 13, t: "Disability" },
+    { k: "motherTongue", q: 14, t: "Mother tongue" },
+    { k: "literate", q: 15, t: "Literacy" },
+    { k: "digitalLiteracy", q: 15, t: "Digital literacy" },
+    { k: "attending", q: 16, t: "Attendance" },
+    { k: "education", q: 17, t: "Education", when: (p) => p.attending !== "Never attended" },
+    { k: "worked", q: 18, t: "Work last year" },
+    { k: "activity", q: 19, t: "Activity", when: (p) => p.worked === "Yes" },
+    { k: "occupation", q: 20, t: "Occupation", when: (p) => p.worked === "Yes" },
+    { k: "industry", q: 21, t: "Industry", when: (p) => p.worked === "Yes" },
+    { k: "workerClass", q: 22, t: "Class of worker", when: (p) => p.worked === "Yes" },
+    { k: "travel", q: 25, t: "Travel to work", when: (p) => p.worked === "Yes" },
+    { k: "nonEconomic", q: 23, t: "Non-economic activity", when: (p) => p.worked === "No" },
+    { k: "seeking", q: 24, t: "Seeking work", when: (p) => p.worked === "No" },
+    { k: "birthPlaceType", q: 26, t: "Birth place" },
+    { k: "lastResidence", q: 27, t: "Last residence" },
+    { k: "migrationReason", q: 28, t: "Reason for migration", when: (p) => !!p.lastResidence && p.lastResidence !== "Same as birth place" && p.lastResidence !== "Same village / town" },
+    { k: "stayYears", q: 29, t: "Years here", when: (p) => !!p.lastResidence && p.lastResidence !== "Same as birth place" && p.lastResidence !== "Same village / town" },
+    { k: "permanentAddress", q: 30, t: "Permanent address" },
+    { k: "childrenSurviving", q: 31, t: "Children surviving", when: (p) => p.sex === "Female" && everMarried(p) },
+    { k: "childrenEverBorn", q: 32, t: "Children ever born", when: (p) => p.sex === "Female" && everMarried(p) },
+    { k: "childrenLastYear", q: 33, t: "Births last year", when: (p) => p.sex === "Female" && p.marital === "Currently married" },
+    { k: "covidLocation", q: 34, t: "Covid vaccination place" },
+    { k: "bankAccounts", q: 35, t: "Bank accounts" }
+  ];
+
+  function missingRequired(p) {
+    const seen = {};
+    const out = [];
+    REQUIRED.forEach((r) => {
+      if (r.when && !r.when(p)) return;
+      const v = p[r.k];
+      if (v != null && String(v).trim() !== "") return;
+      if (seen[r.q]) return;
+      seen[r.q] = true;
+      out.push({ q: r.q, t: r.t });
+    });
+    return out;
+  }
+
+  function refreshRequired(p, card) {
+    const note = $("[data-reqnote]", card);
+    if (!note) return;
+    const miss = missingRequired(p);
+    if (!miss.length) {
+      note.hidden = true;
+      note.innerHTML = "";
+      return;
+    }
+    note.hidden = false;
+    note.innerHTML =
+      '<strong>' + miss.length + " compulsory " + (miss.length === 1 ? "answer" : "answers") + " still missing:</strong> " +
+      miss.slice(0, 14).map((m) => "Q" + m.q + " " + esc(m.t)).join(" · ") +
+      (miss.length > 14 ? " · " + (miss.length - 14) + " more" : "") +
+      '<span class="req-note-hint">Fields marked <b>*</b> are compulsory in the notified schedule. This is only a reminder — fill and print any time.</span>';
+  }
+
+  function markRequiredFields(card) {
+    card.querySelectorAll(".field").forEach((field) => {
+      const keys = Array.prototype.map.call(field.querySelectorAll("[data-key]"), (el) => el.getAttribute("data-key"));
+      if (!keys.some((k) => REQUIRED.some((r) => r.k === k))) return;
+      const labEl = field.querySelector(".lab");
+      if (!labEl || labEl.querySelector(".req")) return;
+      const star = document.createElement("span");
+      star.className = "req";
+      star.textContent = "*";
+      star.title = "Compulsory in the census schedule";
+      star.setAttribute("aria-label", "compulsory");
+      const first = labEl.firstChild;
+      if (first && first.nodeType === 3) labEl.insertBefore(star, first.nextSibling);
+      else labEl.appendChild(star);
+    });
+  }
+
   function refreshDerived(p, card) {
+    refreshRequired(p, card);
     const hint = $("[data-agehint]", card);
     if (hint) {
       const ref = refISO();
@@ -577,6 +704,7 @@
       input.parentElement.classList.add("on");
     });
     attachFlags(card, p.flags);
+    markRequiredFields(card);
     refreshDerived(p, card);
     renderTabs();
   }
@@ -712,7 +840,7 @@
       if (st) st.value = "";
     }
     if (key === "dobY" || key === "dobM" || key === "dobD") {
-      p.dobD = "";
+      if (key !== "dobD" && cardEl) syncDayOptions(p, cardEl);
       p.dob = composeDob(p);
       const calc = ageFrom(p.dob, refISO());
       p.age = calc;

@@ -430,6 +430,21 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
 }
 .field.flagged .checks label, .field.flagged .radios label { border-color: #e6a3a0; }
 
+/* ---------- compulsory marks and the non-blocking reminder ---------- */
+.req { color: #b3261e; font-weight: 800; margin-left: 3px; font-size: 13px; line-height: 1; }
+.req-note {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  border: 1px solid #f0dcb4;
+  border-radius: 12px;
+  background: #fff8e8;
+  color: #6b4a08;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.req-note strong { color: #573a04; }
+.req-note-hint { display: block; margin-top: 3px; font-size: 11.5px; color: #7c5a1c; }
+
 .legend {
   display: block;
   margin: 0 0 12px;
@@ -490,11 +505,11 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
 }
 .qgroup .grid { margin: 0; }
 
-/* Q4 date of birth: one field, month and year as drop-downs (MM or MM/YYYY). */
+/* Q4 date of birth: one field, DD / MM / YYYY as drop-downs. */
 .dob-single { grid-column: 1 / -1; }
 .dob-inline {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 0.9fr 1.3fr 1fr;
   gap: 10px;
 }
 .dob-part { display: block; }
@@ -533,7 +548,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
   cursor: pointer;
 }
 .close-detail:hover { background: #e2e7f0; }
-#personCard .section:first-child > h3 { padding-right: 36px; }
+#personCard .section:first-of-type > h3 { padding-right: 36px; }
 
 /* ---------- light colour per question section ---------- */
 #personCard .section {
@@ -543,7 +558,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
   border-radius: 12px;
   background: #f6f8fc;
 }
-#personCard .section:first-child { padding-top: 12px; }
+#personCard .section:first-of-type { padding-top: 12px; }
 #personCard .section:nth-of-type(8n+1) { background: #f2f7ff; }
 #personCard .section:nth-of-type(8n+2) { background: #f1faf3; }
 #personCard .section:nth-of-type(8n+3) { background: #fff9ee; }
