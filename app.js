@@ -82,6 +82,7 @@
             return np;
           });
           if (!s.persons.some((p) => p.id === s.activeId)) s.activeId = s.persons[0].id;
+          clearInvalidParentLinks(s.persons);
           return s;
         }
       }
@@ -131,10 +132,7 @@
     const y = String(p.dobY || "").trim();
     if (!/^\d{4}$/.test(y)) return "";
     const mo = String(p.dobM || "").trim();
-    const d = String(p.dobD || "").trim();
-    if (!mo) return y;
-    if (!d) return y + "-" + mo;
-    return y + "-" + mo + "-" + d;
+    return mo ? y + "-" + mo : y;
   }
   function ageFrom(dob, ref) {
     const b = parseDob(dob);
@@ -218,6 +216,7 @@
       inner += '<label class="' + (p[key] === v ? "on" : "") + '"><input type="radio" name="' + name +
         '" data-key="' + key + '" value="' + esc(v) + '"' + (p[key] === v ? " checked" : "") + "> " + esc(v) + "</label>";
     });
+    inner += "</div>";
     return wrap(o.show, inner, "div");
   }
   function checks(label, hi, key, p, opts, o) {
@@ -240,18 +239,31 @@
     MONTHS.forEach((name, i) => {
       const val = ("0" + (i + 1)).slice(-2);
       s += '<option value="' + val + '"' + (v === val ? " selected" : "") + ">" +
-        val + " · " + name.slice(0, 3) + "</option>";
+        val + " · " + name + "</option>";
     });
     return s;
   }
+  function yearOptions(v) {
+    const top = new Date().getFullYear() + 1;
+    let s = '<option value="">— year —</option>';
+    for (let y = top; y >= 1900; y--) {
+      const val = String(y);
+      s += '<option value="' + val + '"' + (v === val ? " selected" : "") + ">" + val + "</option>";
+    }
+    return s;
+  }
+  /* Q4 date of birth: one field with two drop-downs, so a month alone (MM)
+     or a month and year (MM/YYYY) can be given — no spinner arrows. */
   function dobFields(p) {
-    return '<div class="dob-row">' +
-      '<label class="field"><span class="lab">Year <small>वर्ष</small></span>' +
-      '<input data-key="dobY" type="number" inputmode="numeric" min="1900" max="2027" placeholder="YYYY" autocomplete="off" value="' + esc(p.dobY) + '"></label>' +
-      '<label class="field"><span class="lab">Month <small>optional</small></span>' +
-      '<select data-key="dobM">' + monthOptions(p.dobM) + '</select></label>' +
-      '<label class="field"><span class="lab">Day <small>optional</small></span>' +
-      '<input data-key="dobD" type="number" inputmode="numeric" min="1" max="31" placeholder="DD" autocomplete="off" value="' + esc(p.dobD) + '"></label>' +
+    return '<div class="field dob-single">' +
+      '<span class="lab">Date of birth (Q4) <small>जन्म तिथि — month, or month &amp; year</small></span>' +
+      '<div class="dob-inline">' +
+        '<label class="dob-part"><span class="dob-tag">Month</span>' +
+          '<select data-key="dobM">' + monthOptions(p.dobM) + '</select></label>' +
+        '<label class="dob-part"><span class="dob-tag">Year</span>' +
+          '<select data-key="dobY">' + yearOptions(p.dobY) + '</select></label>' +
+      '</div>' +
+      '<span class="inline-note">The month on its own is allowed. Add the year to work out the age.</span>' +
       "</div>";
   }
   function group(label, hi, inner) {
@@ -265,15 +277,16 @@
     const n = isFather ? 11 : 12;
     const label = (isFather ? "Father" : "Mother") + "'s particulars";
     const hi = isFather ? "पिता का विवरण" : "माता का विवरण";
+    const wantSex = isFather ? "Male" : "Female";
     let opts = '<option value="">— Not in this family / write below —</option>';
     state.persons.forEach((m) => {
-      if (m.id === p.id) return;
+      if (m.id === p.id || m.sex !== wantSex) return;
       opts += '<option value="' + esc(m.id) + '"' + (p[k + "MemberId"] === m.id ? " selected" : "") + ">" +
         esc(m.name || "Unnamed person") + (m.relation ? " (" + esc(m.relation) + ")" : "") + "</option>";
     });
     return '<div class="qgroup"><h4>Q' + n + " · " + esc(label) + " <small>" + esc(hi) + "</small></h4>" +
       '<label class="field"><span class="lab">Is the ' + esc(kind) + " listed in this family? " +
-        '<small>Select to copy the name, date of birth and birth place from that member</small></span>' +
+        '<small>' + (isFather ? "Only male" : "Only female") + ' members of this family are listed. Select one to copy the name, date of birth and birth place.</small></span>' +
         '<select data-key="' + k + 'MemberId">' + opts + "</select></label>" +
       (p[k + "FromFamily"]
         ? '<p class="family-badge">✓ From this family — details copied from ' + esc(p[k + "Name"] || "the member") + ". You can still edit them.</p>"
@@ -420,7 +433,9 @@
       const age = p.dob ? ageFrom(p.dob, ref) : "";
       hint.textContent = p.dob
         ? "On " + ref.split("-").reverse().join("-") + " the person is " + (age || "—") + " completed years."
-        : "Year is enough. Month and day are optional.";
+        : p.dobM
+          ? "Add the year of birth to work out the age."
+          : "The month is optional — the year alone is enough for the age.";
     }
     const anote = $("[data-attendnote]", card);
     if (anote) {
@@ -446,13 +461,33 @@
   }
 
   /* ---------- tabs ---------- */
+  /* A father link must point at a male member, a mother link at a female one. */
+  function clearInvalidParentLinks(persons) {
+    const list = persons || state.persons;
+    list.forEach((p) => {
+      ["father", "mother"].forEach((k) => {
+        const m = list.find((x) => x.id === p[k + "MemberId"]);
+        if (m && m.sex !== (k === "father" ? "Male" : "Female")) {
+          p[k + "MemberId"] = "";
+          p[k + "FromFamily"] = false;
+        }
+      });
+    });
+  }
+
+  function sexClass(sex) {
+    return sex === "Female" ? "female" : sex === "Male" ? "male" : sex ? "third" : "";
+  }
   function renderTabs() {
     const box = $("#personTabs");
     box.innerHTML = state.persons.map((p, i) => {
-      const sub = (p.sex ? p.sex : "Person") + (p.relation && i === 0 ? " · head" : "");
+      const rel = p.relation || (i === 0 ? "Head of household" : "");
       return '<button class="tab" role="tab" data-person="' + p.id + '" aria-selected="' +
         (p.id === state.activeId ? "true" : "false") + '">' +
-        "<b>" + esc(p.name || "Person " + (i + 1)) + "</b><span>" + esc(sub) + "</span></button>";
+        "<b>" + esc(p.name || "Person " + (i + 1)) + "</b>" +
+        (rel ? '<span class="tab-rel">' + esc(rel) + "</span>" : "") +
+        (p.sex ? '<span class="sex-chip ' + sexClass(p.sex) + '">' + esc(p.sex) + "</span>" : "") +
+        "</button>";
     }).join("");
   }
 
@@ -588,6 +623,7 @@
       if (st) st.value = "";
     }
     if (key === "dobY" || key === "dobM" || key === "dobD") {
+      p.dobD = "";
       p.dob = composeDob(p);
       const calc = ageFrom(p.dob, refISO());
       p.age = calc;
@@ -599,6 +635,7 @@
       if (key === "name" && e.type === "change") refreshFamilyLabels(cardEl, p);
       refreshDerived(p, cardEl);
     }
+    if (key === "sex") clearInvalidParentLinks();
     if (el.type === "radio" || key === "sex" || key === "name") renderTabs();
     markSheetStale();
   }
