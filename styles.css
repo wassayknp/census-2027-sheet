@@ -235,9 +235,10 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
 .tab.active span { color: #c9d4ea; }
 .tab.active:hover { background: linear-gradient(135deg, #16305f 0%, #22407c 100%); }
 
+.tab-meta { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; margin-top: 6px; }
 .sex-chip {
   align-self: flex-start;
-  margin-top: 5px;
+  margin-top: 0;
   padding: 2px 9px;
   border-radius: 999px;
   border: 1px solid transparent;
@@ -250,6 +251,23 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
 .sex-chip.female { background: #fde6f1; border-color: #f8cadf; color: #a81d64; }
 .sex-chip.third { background: #efe8ff; border-color: #dbd0fb; color: #5b3bb5; }
 .tab.active .sex-chip { box-shadow: inset 0 0 0 1px rgba(255,255,255,.45); }
+
+/* Progress of each person's answers, coloured by how far along they are. */
+.pct {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  font-size: 10px !important;
+  font-weight: 800;
+  letter-spacing: .2px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+.pct.low { background: #fdecea; border-color: #f5c6c1; color: #9b1c14; }
+.pct.mid { background: #fff4e5; border-color: #f2d3a3; color: #8a5a00; }
+.pct.high { background: #e2eeff; border-color: #c9dbfa; color: #1b4fa8; }
+.pct.full { background: #e3f6ea; border-color: #bfe5cf; color: #0f6b45; }
+.tab.active .pct { box-shadow: inset 0 0 0 1px rgba(255,255,255,.45); }
 
 #personCard { padding: 0 14px; }
 .section {

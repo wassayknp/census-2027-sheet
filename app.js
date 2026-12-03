@@ -466,6 +466,70 @@
     }
   }
 
+  /* ---------- how much of the form is filled ---------- */
+  /* Counts only the questions this person has to answer right now, so the
+     percentage does not drop when a follow-up question is not applicable. */
+  function completion(p) {
+    const answers = [];
+    const add = (v) => answers.push(v != null && String(v).trim() !== "");
+    const addIf = (cond, v) => { if (cond) add(v); };
+    const married = everMarried(p);
+    const woman = p.sex === "Female";
+
+    add(p.name); add(p.relation); add(p.sex); add(p.dobY || p.dob); add(p.marital);
+    addIf(married, p.ageAtMarriage); addIf(married, p.spouseName);
+    add(p.fatherName); add(p.motherName);
+    add(p.nationality); addIf(p.nationality === "Other country", p.nationalityOther);
+    add(p.religion); addIf(p.religion === "Other religions and persuasions", p.religionOther);
+    add(p.casteCategory); addIf(!!p.casteCategory, p.caste);
+    add(p.hasDisability);
+    addIf(p.hasDisability === "Yes", Array.isArray(p.disabilities) && p.disabilities.length ? "yes" : "");
+    add(p.motherTongue); addIf(p.motherTongue === "Other language", p.motherTongueOther);
+    add(p.literate); add(p.digitalLiteracy);
+    add(p.attending);
+    addIf(!!p.attending && p.attending !== "Never attended", p.education);
+    addIf(p.attending !== "Never attended" && !!p.education && p.education !== "Below primary" && p.education !== "Primary", p.stream);
+    add(p.worked);
+    if (p.worked === "Yes") {
+      add(p.activity); add(p.occupation); add(p.industry); add(p.workerClass); add(p.travel);
+    } else if (p.worked === "No") {
+      add(p.nonEconomic); add(p.seeking);
+    }
+    const bornElsewhere = !!p.birthPlaceType && p.birthPlaceType !== "This village / town";
+    add(p.birthPlaceType);
+    addIf(bornElsewhere, p.birthPlaceVillage);
+    addIf(bornElsewhere, p.birthDistrict);
+    addIf(bornElsewhere, p.birthState);
+    add(p.lastResidence);
+    const moved = !!p.lastResidence && p.lastResidence !== "Same as birth place" && p.lastResidence !== "Same village / town";
+    addIf(moved, p.lastResidencePlace); addIf(moved, p.lastResidenceState);
+    addIf(moved, p.migrationReason); addIf(moved, p.stayYears);
+    add(p.permanentAddress);
+    addIf(woman && married, p.childrenSurviving);
+    addIf(woman && married, p.childrenEverBorn);
+    addIf(woman && p.marital === "Currently married", p.childrenLastYear);
+    add(p.covidLocation);
+    addIf(p.covidLocation === "Within India", p.covidState); addIf(p.covidLocation === "Within India", p.covidDistrict);
+    add(p.bankAccounts);
+    add(p.mobileNo); add(p.aadhaarNo); add(p.voterIdNo); add(p.passportNo); add(p.drivingLicence);
+
+    const total = answers.length;
+    const done = answers.filter(Boolean).length;
+    return { done, total, pct: total ? Math.round((done / total) * 100) : 0 };
+  }
+  /* Red under a third, amber under two thirds, blue almost there, green at 100. */
+  function pctClass(pct) {
+    if (pct >= 100) return "full";
+    if (pct >= 67) return "high";
+    if (pct >= 34) return "mid";
+    return "low";
+  }
+  function pctChip(p) {
+    const c = completion(p);
+    return '<span class="pct ' + pctClass(c.pct) + '" title="' + c.done + " of " + c.total +
+      ' answers filled">' + c.pct + "%</span>";
+  }
+
   /* ---------- tabs ---------- */
   /* A father link must point at a male member, a mother link at a female one. */
   function clearInvalidParentLinks(persons) {
@@ -492,8 +556,10 @@
         (p.id === state.activeId ? "true" : "false") + '">' +
         "<b>" + esc(p.name || "Person " + (i + 1)) + "</b>" +
         (rel ? '<span class="tab-rel">' + esc(rel) + "</span>" : "") +
-        (p.sex ? '<span class="sex-chip ' + sexClass(p.sex) + '">' + esc(p.sex) + "</span>" : "") +
-        "</button>";
+        '<span class="tab-meta">' +
+          (p.sex ? '<span class="sex-chip ' + sexClass(p.sex) + '">' + esc(p.sex) + "</span>" : "") +
+          pctChip(p) +
+        "</span></button>";
     }).join("");
   }
 
@@ -513,6 +579,17 @@
     attachFlags(card, p.flags);
     refreshDerived(p, card);
     renderTabs();
+  }
+
+  /* The active tab's percentage follows the typing without redrawing the row. */
+  function updateTabProgress() {
+    const p = active();
+    const chip = document.querySelector('.tab[data-person="' + p.id + '"] .pct');
+    if (!chip) return;
+    const c = completion(p);
+    chip.textContent = c.pct + "%";
+    chip.className = "pct " + pctClass(c.pct);
+    chip.title = c.done + " of " + c.total + " answers filled";
   }
 
   /* ---------- red “correction needed” marks ---------- */
@@ -649,6 +726,7 @@
     }
     if (key === "sex") clearInvalidParentLinks();
     if (el.type === "radio" || key === "sex" || key === "name") renderTabs();
+    else updateTabProgress();
     markSheetStale();
   }
 
