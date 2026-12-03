@@ -36,6 +36,7 @@ window.CENSUS_SHEET = (function () {
     hiSize: 2.1, hiLine: 2.35,
     pSize: 2.6, pLine: 2.95,
     nameSize: 2.75, subSize: 2.15, qHead: 2.6,
+    secH: 4.4, secSize: 2.25,
     padY: 0.6, rowPad: 0.55,
     headH: 36.5, tableHeadH: 7.6, footerH: 16.5
   };
@@ -47,6 +48,7 @@ window.CENSUS_SHEET = (function () {
     hiSize: 0, hiLine: 0,
     pSize: 1.95, pLine: 2.25,
     nameSize: 2.05, subSize: 1.7, qHead: 1.95,
+    secH: 3.4, secSize: 1.9,
     padY: 0.3, rowPad: 0.3,
     headH: 36.5, tableHeadH: 6.2, footerH: 16.5
   };
@@ -58,6 +60,7 @@ window.CENSUS_SHEET = (function () {
       hiSize: b.hiSize * s, hiLine: b.hiLine * s,
       pSize: b.pSize * s, pLine: b.pLine * s,
       nameSize: b.nameSize * s, subSize: b.subSize * s, qHead: b.qHead * s,
+      secH: b.secH * s, secSize: b.secSize * s,
       padY: b.padY * s, rowPad: b.rowPad * s,
       headH: b.headH, tableHeadH: b.tableHeadH, footerH: b.footerH
     };
@@ -108,6 +111,16 @@ window.CENSUS_SHEET = (function () {
   };
 
   /* One light tint per question section, in the form and on the sheet. */
+  const SECTION_BANDS = {
+    "Who they are": "#dbe7fb",
+    "Identity and background": "#daefdf",
+    "Disability and languages": "#fbeccf",
+    "Education": "#e7ddfa",
+    "Work": "#d6eef4",
+    "Migration and address": "#f8dbea",
+    "Children": "#e7edd2",
+    "Other particulars": "#dfe5f1"
+  };
   const SECTION_TINTS = {
     "Who they are": "#f2f7ff",
     "Identity and background": "#f1faf3",
@@ -215,6 +228,7 @@ window.CENSUS_SHEET = (function () {
 
   /* ---------- measuring ---------- */
   function measureRow(ctx, row, colW, showHindi, qW, t) {
+    const bandH = row.secStart ? mm(t.secH) : 0;
     const qMax = qW - mm(2.8);
     ctx.font = font(t.qSize, 600);
     const en = wrapLines(ctx, row.n + ". " + row.q, qMax);
@@ -232,7 +246,7 @@ window.CENSUS_SHEET = (function () {
     let pH = 0;
     cells.forEach((lines) => { pH = Math.max(pH, lines.length * mm(t.pLine)); });
 
-    return { en, hi, cells, h: Math.max(qH, pH) + mm(t.rowPad + t.padY) };
+    return { en, hi, cells, h: Math.max(qH, pH) + mm(t.rowPad + t.padY) + bandH };
   }
 
   function paginate(rows, availH) {
@@ -437,13 +451,22 @@ window.CENSUS_SHEET = (function () {
   function drawRows(ctx, rows, persons, y, qW, colW, x, showHindi, blank, t) {
     rows.forEach((r, index) => {
       const bottom = y + r.h;
+      const totalW = qW + colW * persons.length;
+      const bandH = r.secStart ? mm(t.secH) : 0;
       ctx.fillStyle = SECTION_TINTS[r.sec] || (index % 2 === 1 ? ALT_BG : "#ffffff");
-      ctx.fillRect(x, y, qW + colW * persons.length, r.h);
-      if (index === 0 || rows[index - 1].sec !== r.sec) {
+      ctx.fillRect(x, y, totalW, r.h);
+      /* The section name runs across the full table width. */
+      if (r.secStart) {
+        ctx.fillStyle = SECTION_BANDS[r.sec] || "#e2e8f4";
+        ctx.fillRect(x, y, totalW, bandH);
+        ctx.fillStyle = NAVY;
+        ctx.font = font(t.secSize, 800);
+        ctx.fillText(String(r.sec || "").toUpperCase(), x + mm(1.4), y + mm(t.secH * 0.26));
+      } else if (index === 0 || rows[index - 1].sec !== r.sec) {
         ctx.fillStyle = "#c9d4ea";
-        ctx.fillRect(x, y, qW + colW * persons.length, 0.9);
+        ctx.fillRect(x, y, totalW, 0.9);
       }
-      let ty = y + mm(t.padY);
+      let ty = y + bandH + mm(t.padY);
       ctx.fillStyle = INK;
       ctx.font = font(t.qSize, 600);
       r.en.forEach((line, i) => ctx.fillText(line, x + mm(1.4), ty + i * mm(t.qLine)));
@@ -463,13 +486,13 @@ window.CENSUS_SHEET = (function () {
         ctx.fillStyle = flagged ? RED : INK;
         ctx.font = font(t.pSize, flagged ? 700 : 500);
         const lines = r.cells[i] || [];
-        const maxLines = Math.max(1, Math.floor((r.h - mm(t.padY * 2)) / mm(t.pLine)));
+        const maxLines = Math.max(1, Math.floor((r.h - bandH - mm(t.padY * 2)) / mm(t.pLine)));
         lines.slice(0, maxLines).forEach((line, li) => {
-          ctx.fillText(line, cx + mm(1.4), y + mm(t.padY) + li * mm(t.pLine));
+          ctx.fillText(line, cx + mm(1.4), y + bandH + mm(t.padY) + li * mm(t.pLine));
         });
         if (blank) {
           ctx.strokeStyle = "#e3e8f0";
-          for (let ly = y + mm(t.padY) + mm(t.pLine) * 0.95; ly < bottom - mm(0.7); ly += mm(t.pLine)) {
+          for (let ly = y + bandH + mm(t.padY) + mm(t.pLine) * 0.95; ly < bottom - mm(0.7); ly += mm(t.pLine)) {
             ctx.beginPath();
             ctx.moveTo(cx + mm(1.2), ly);
             ctx.lineTo(cx + colW - mm(1.2), ly);
@@ -485,7 +508,7 @@ window.CENSUS_SHEET = (function () {
       ctx.strokeStyle = LINE;
       ctx.beginPath();
       ctx.moveTo(x, bottom);
-      ctx.lineTo(x + qW + colW * persons.length, bottom);
+      ctx.lineTo(x + totalW, bottom);
       ctx.stroke();
       y = bottom;
     });
@@ -621,10 +644,13 @@ window.CENSUS_SHEET = (function () {
     return { canvas: c, ctx };
   }
 
+  /* The height drawHeader() really uses, so the table can fill the page
+     exactly instead of leaving a gap under the last row. */
   function headerHeight(household, blank) {
-    let h = T.headH + enumBoxMM(household, blank);
+    let h = MARGIN + 6.2 + 3.2 + 2.4 + 3 * 3.6 + 1.2;
     if (!blank && household && household.seDone && household.seId) h += 3.6;
     if (blank || (household && household.extra)) h += 3.6;
+    h += (enumBoxMM(household, blank) - 2) + 2.4;
     return mm(h);
   }
 
@@ -660,27 +686,45 @@ window.CENSUS_SHEET = (function () {
     blocks.forEach((group, blockIndex) => {
       const shown = group.length ? group : [{}];
       const colW = (contentW - qW) / shown.length;
+      const buildRows = (t, s) => C.QUESTIONS.map((q, qi) => {
+        const keys = C.QUESTION_FIELDS[q.n] || [];
+        const row = {
+          n: q.n, q: q.en, hi: q.hi, sec: q.section,
+          secStart: qi === 0 || C.QUESTIONS[qi - 1].section !== q.section,
+          values: shown.map((p) => answer(q.n, p, opts)),
+          flags: shown.map((p) => isFlagged(p.flags, keys))
+        };
+        const measured = Object.assign(row, measureRow(probe.ctx, row, colW, showHindi, qW, t));
+        if (blank) measured.h = Math.max(measured.h, mm(6.2) * s);
+        return measured;
+      });
+
       let scale = 1;
-      let pages = [C.QUESTIONS];
-      for (;;) {
-        const t = scaleT(scale, baseT);
-        const rows = C.QUESTIONS.map((q) => {
-          const keys = C.QUESTION_FIELDS[q.n] || [];
-          const row = {
-            n: q.n, q: q.en, hi: q.hi, sec: q.section,
-            values: shown.map((p) => answer(q.n, p, opts)),
-            flags: shown.map((p) => isFlagged(p.flags, keys))
-          };
-          const measured = Object.assign(row, measureRow(probe.ctx, row, colW, showHindi, qW, t));
-          if (blank) measured.h = Math.max(measured.h, mm(6.2) * scale);
-          return measured;
-        });
-        pages = paginate(rows, avail);
-        if (pages.length <= maxPages || scale <= minScale) break;
-        scale = Math.max(minScale, scale - (compact ? 0.02 : 0.04));
+      if (compact) {
+        /* Grow the type to the largest size that still keeps all 40 questions
+           on one page, then spread the leftover height across the rows. */
+        let lo = minScale, hi = 1.5, best = minScale;
+        for (let i = 0; i < 12; i++) {
+          const mid = (lo + hi) / 2;
+          if (paginate(buildRows(scaleT(mid, baseT), mid), avail).length <= 1) { best = mid; lo = mid; }
+          else hi = mid;
+        }
+        scale = best;
+      } else {
+        for (;;) {
+          const pages = paginate(buildRows(scaleT(scale, baseT), scale), avail);
+          if (pages.length <= maxPages || scale <= minScale) break;
+          scale = Math.max(minScale, scale - 0.04);
+        }
       }
       const t = scaleT(scale, baseT);
-      pages.forEach((pageRows) => ready.push({ group, shown, rowsPage: pageRows, colW, qW, blockIndex, t }));
+      const rows = buildRows(t, scale);
+      if (compact) {
+        const used = rows.reduce((sum, r) => sum + r.h, 0);
+        const slack = avail - used - mm(0.25);
+        if (slack > 0) rows.forEach((r) => { r.h += slack / rows.length; });
+      }
+      paginate(rows, avail).forEach((pageRows) => ready.push({ group, shown, rowsPage: pageRows, colW, qW, blockIndex, t }));
     });
 
     const total = ready.length;
