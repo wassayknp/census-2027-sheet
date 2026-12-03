@@ -53,6 +53,11 @@ window.CENSUS_SHEET = (function () {
     headH: 36.5, tableHeadH: 6.2, footerH: 16.5
   };
 
+  /* Compact blank sheet: 40 empty rows still have to be big enough to write
+     answers by hand. A tighter header and footer plus inline section names
+     (no separate band) buys each row ~1.5 mm more height on the same page. */
+  const CB = { rowH: 4.0, headH: 28.5, tableHeadH: 4.6, footerH: 13.0, enumBox: 6.6 };
+
   function scaleT(s, base) {
     const b = base || T;
     return {
@@ -228,10 +233,11 @@ window.CENSUS_SHEET = (function () {
 
   /* ---------- measuring ---------- */
   function measureRow(ctx, row, colW, showHindi, qW, t) {
-    const bandH = row.secStart ? mm(t.secH) : 0;
+    const bandH = row.secStart && !row.inlineSec ? mm(t.secH) : 0;
     const qMax = qW - mm(2.8);
+    const lead = row.inlineSec ? String(row.sec || "").toUpperCase() + " · " : "";
     ctx.font = font(t.qSize, 600);
-    const en = wrapLines(ctx, row.n + ". " + row.q, qMax);
+    const en = wrapLines(ctx, lead + row.n + ". " + row.q, qMax);
     let hi = [];
     if (showHindi && row.hi) {
       ctx.font = font(t.hiSize, 400);
@@ -287,7 +293,7 @@ window.CENSUS_SHEET = (function () {
     ctx.fillText(truncate(ctx, (flagged ? "✗ " : "") + (value || "—"), w - lw - mm(1.4)), x + lw + mm(1.4), y - mm(0.1));
   }
 
-  function drawHeader(ctx, household, refIso, label, blank) {
+  function drawHeader(ctx, household, refIso, label, blank, compactBlank) {
     const h = blank ? {} : (household || {});
     const flags = h.flags || {};
     const x = mm(MARGIN);
@@ -295,21 +301,21 @@ window.CENSUS_SHEET = (function () {
     let y = mm(MARGIN);
 
     ctx.fillStyle = NAVY;
-    ctx.font = font(4.1, 800);
-    ctx.fillText(truncate(ctx, "Census of India 2027 · Population Enumeration (Phase 2)", w - mm(56)), x, y);
+    ctx.font = font(compactBlank ? 3.6 : 4.1, 800);
+    ctx.fillText(truncate(ctx, "Census of India 2027 · Population Enumeration (Phase 2)", w - mm(compactBlank ? 50 : 56)), x, y);
     ctx.textAlign = "right";
-    ctx.font = font(2.6, 700);
+    ctx.font = font(compactBlank ? 2.2 : 2.6, 700);
     ctx.fillStyle = MUTED;
-    ctx.fillText(truncate(ctx, label, mm(52)), x + w, y + mm(1));
+    ctx.fillText(truncate(ctx, label, mm(compactBlank ? 46 : 52)), x + w, y + mm(1));
     ctx.textAlign = "left";
-    y += mm(6.2);
+    y += mm(compactBlank ? 4.2 : 6.2);
 
-    ctx.font = font(2.3, 400);
+    ctx.font = font(compactBlank ? 1.75 : 2.3, 400);
     ctx.fillStyle = MUTED;
     const sub = "Prepared answer sheet for the 40 questions · not an official Census form · ages as on 00:00 " +
       (fmtDate(refIso) || "your census day");
     ctx.fillText(truncate(ctx, sub, w), x, y);
-    y += mm(3.2);
+    y += mm(compactBlank ? 2.4 : 3.2);
 
     if (!blank && h.seDone && h.seId) {
       ctx.fillStyle = GREEN;
@@ -325,7 +331,7 @@ window.CENSUS_SHEET = (function () {
     ctx.moveTo(x, y + mm(0.9));
     ctx.lineTo(x + w, y + mm(0.9));
     ctx.stroke();
-    y += mm(2.4);
+    y += mm(compactBlank ? 1.4 : 2.4);
 
     const rows = [
       [
@@ -343,24 +349,29 @@ window.CENSUS_SHEET = (function () {
         ["Census day", fmtDate(refIso) || "", ""]
       ]
     ];
-    rows.forEach((row) => {
+    /* The blank compact header keeps the two household rows and drops the
+       SE ID row: the census day is already in the line above. */
+    const shownRows = compactBlank ? rows.slice(0, 2) : rows;
+    shownRows.forEach((row) => {
       const colW = w / row.length;
       row.forEach((cell, i) => {
         drawPair(ctx, x + colW * i, y, colW - mm(4), cell[0], cell[1], cell[2] && flags[cell[2]], blank);
       });
-      y += mm(3.6);
+      y += mm(compactBlank ? 3.0 : 3.6);
     });
-    if (blank || h.extra) {
+    if (!compactBlank && (blank || h.extra)) {
       drawPair(ctx, x, y, w - mm(3), "Other household details", h.extra || "", !!(h.flags || {}).extra, blank);
       y += mm(3.6);
     }
-    y += mm(1.2);
+    y += mm(compactBlank ? 0.5 : 1.2);
 
-    return drawEnumBox(ctx, h, x, y, w, blank);
+    return drawEnumBox(ctx, h, x, y, w, blank, compactBlank);
   }
 
-  function drawWriteLine(ctx, x, y, w, label, value) {
-    ctx.font = font(2.1, 600);
+  function drawWriteLine(ctx, x, y, w, label, value, size, lineGap) {
+    const s = size || 2.1;
+    const gap = lineGap || 2.1;
+    ctx.font = font(s, 600);
     ctx.fillStyle = MUTED;
     const l = truncate(ctx, label, w * 0.62);
     ctx.fillText(l, x, y);
@@ -368,31 +379,32 @@ window.CENSUS_SHEET = (function () {
     const x0 = x + lw + mm(1.6);
     if (value) {
       ctx.fillStyle = INK;
-      ctx.font = font(2.35, 700);
+      ctx.font = font(s + 0.25, 700);
       ctx.fillText(truncate(ctx, value, x + w - x0), x0, y - mm(0.1));
       return;
     }
     ctx.strokeStyle = "#9aa5b8";
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(x0, y + mm(2.1));
-    ctx.lineTo(x + w, y + mm(2.1));
+    ctx.moveTo(x0, y + mm(gap));
+    ctx.lineTo(x + w, y + mm(gap));
     ctx.stroke();
   }
 
   /* The enumerator's house-listing fields are always printed, read straight
      from the official schedule's enumerator items. Blank values become lines
      the enumerator can fill by hand. */
-  function enumBoxMM(h, blank) {
+  function enumBoxMM(h, blank, compactBlank) {
+    if (compactBlank) return CB.enumBox;
     return blank || (h && h.hloDone) ? ENUM_BOX_SHORT_H : ENUM_BOX_FULL_H;
   }
 
-  function drawEnumBox(ctx, h, x, y, w, blank) {
+  function drawEnumBox(ctx, h, x, y, w, blank, compactBlank) {
     const handOnly = blank || !!h.hloDone;
     const fields = handOnly
       ? C.HLO_FIELDS.filter((f) => LEFT_TO_WRITE.indexOf(f.key) !== -1)
       : C.HLO_FIELDS;
-    const boxH = mm(enumBoxMM(h, blank) - 2);
+    const boxH = mm(enumBoxMM(h, blank, compactBlank) - 2);
     ctx.fillStyle = "#fbfcfe";
     ctx.fillRect(x, y, w, boxH);
     ctx.strokeStyle = LINE;
@@ -400,17 +412,17 @@ window.CENSUS_SHEET = (function () {
     ctx.strokeRect(x, y, w, boxH);
 
     ctx.fillStyle = NAVY;
-    ctx.font = font(2.3, 800);
-    ctx.fillText(handOnly
+    ctx.font = font(compactBlank ? 1.7 : 2.3, 800);
+    ctx.fillText(truncate(ctx, handOnly
       ? "House-listing already done — write these 4 numbers (the rest is in the portal)"
       : "Enumerator's house-listing particulars — filled by the enumerator, then entered in the app",
-      x + mm(2), y + mm(1.3));
+    w - mm(4)), x + mm(2), y + mm(compactBlank ? 0.55 : 1.3));
 
     const cols = 4;
     const rows = handOnly ? 1 : 5;
     const colW = (w - mm(4)) / cols;
-    const startY = y + mm(4.7);
-    const rowH = (boxH - mm(5.8)) / rows;
+    const startY = y + mm(compactBlank ? 2.1 : 4.7);
+    const rowH = (boxH - mm(compactBlank ? 2.5 : 5.8)) / rows;
     const flags = h.flags || {};
     fields.forEach((f, i) => {
       const c = i % cols;
@@ -420,12 +432,13 @@ window.CENSUS_SHEET = (function () {
       const fy = startY + rowH * r;
       const v = blank ? "" : enumValue(h.hlo, f.key);
       if (!v) {
-        drawWriteLine(ctx, fx, fy, colW - mm(3), f.short || f.label, "");
+        drawWriteLine(ctx, fx, fy, colW - mm(3), f.short || f.label, "",
+          compactBlank ? 1.8 : 2.1, compactBlank ? 1.7 : 2.1);
       } else {
         drawPair(ctx, fx, fy, colW - mm(3), f.short || f.label, v, flags[f.key]);
       }
     });
-    return y + boxH + mm(2.4);
+    return y + boxH + mm(compactBlank ? 1.4 : 2.4);
   }
 
   function drawTableHead(ctx, persons, y, qW, colW, x, t) {
@@ -452,16 +465,23 @@ window.CENSUS_SHEET = (function () {
     rows.forEach((r, index) => {
       const bottom = y + r.h;
       const totalW = qW + colW * persons.length;
-      const bandH = r.secStart ? mm(t.secH) : 0;
+      const bandH = r.secStart && !r.inlineSec ? mm(t.secH) : 0;
       ctx.fillStyle = SECTION_TINTS[r.sec] || (index % 2 === 1 ? ALT_BG : "#ffffff");
       ctx.fillRect(x, y, totalW, r.h);
       /* The section name runs across the full table width. */
-      if (r.secStart) {
+      if (r.secStart && !r.inlineSec) {
         ctx.fillStyle = SECTION_BANDS[r.sec] || "#e2e8f4";
         ctx.fillRect(x, y, totalW, bandH);
         ctx.fillStyle = NAVY;
         ctx.font = font(t.secSize, 800);
         ctx.fillText(String(r.sec || "").toUpperCase(), x + mm(1.4), y + mm(t.secH * 0.26));
+      } else if (r.secStart && r.inlineSec) {
+        /* Section names sit inline with the first question of the section, so
+           mark the section only with a slim colour edge and a divider. */
+        ctx.fillStyle = SECTION_BANDS[r.sec] || "#e2e8f4";
+        ctx.fillRect(x, y, mm(1.0), r.h);
+        ctx.fillStyle = "#c9d4ea";
+        ctx.fillRect(x, y, totalW, 0.9);
       } else if (index === 0 || rows[index - 1].sec !== r.sec) {
         ctx.fillStyle = "#c9d4ea";
         ctx.fillRect(x, y, totalW, 0.9);
@@ -570,15 +590,17 @@ window.CENSUS_SHEET = (function () {
 
   /* Side credit in the right margin: the logo with FORM below it. */
   function drawSideLogo(ctx) {
-    const x = mm(PAGE.w - 7.2);
-    const y = mm(PAGE.h / 2 - 16);
-    const size = mm(9);
+    /* Keep the logo and its FORM caption inside the right margin, never past
+       the page edge. */
+    const size = mm(7.2);
+    const x = mm(PAGE.w - MARGIN + 0.4);
+    const y = mm(PAGE.h / 2 - 14);
     if (logoImg) {
       ctx.drawImage(logoImg, x, y, size, size);
       ctx.fillStyle = NAVY;
-      ctx.font = font(2.0, 800);
+      ctx.font = font(1.9, 800);
       ctx.textAlign = "center";
-      ctx.fillText("FORM", x + size / 2, y + size + mm(3.2));
+      ctx.fillText("FORM", x + size / 2, y + size + mm(2.4));
       ctx.textAlign = "left";
     } else {
       drawFlag(ctx, mm(PAGE.w - 5.8), mm(PAGE.h / 2 - 12), mm(4));
@@ -592,43 +614,43 @@ window.CENSUS_SHEET = (function () {
     }
   }
 
-  function drawFooter(ctx, meta) {
+  function drawFooter(ctx, meta, compactBlank) {
     const x = mm(MARGIN);
     const w = mm(PAGE.w - MARGIN * 2);
-    const y1 = mm(PAGE.h - MARGIN - 6.1);
-    const y2 = mm(PAGE.h - MARGIN - 2.4);
+    const y1 = mm(PAGE.h - (compactBlank ? 10.9 : MARGIN + 6.1));
+    const y2 = mm(PAGE.h - (compactBlank ? 7.0 : MARGIN + 2.4));
     ctx.strokeStyle = LINE;
     ctx.beginPath();
-    ctx.moveTo(x, y1 - mm(1.8));
-    ctx.lineTo(x + w, y1 - mm(1.8));
+    ctx.moveTo(x, y1 - mm(compactBlank ? 1.5 : 1.8));
+    ctx.lineTo(x + w, y1 - mm(compactBlank ? 1.5 : 1.8));
     ctx.stroke();
 
     ctx.fillStyle = MUTED;
-    ctx.font = font(1.75, 400);
-    ctx.fillText(truncate(ctx, "Disclaimer: not an official Census form and not connected to the Government of India. This sheet only helps you prepare; your answers count only on se.census.gov.in or when you give them to the enumerator.", w - mm(62)), x, y1);
+    ctx.font = font(compactBlank ? 1.5 : 1.75, 400);
+    ctx.fillText(truncate(ctx, "Disclaimer: not an official Census form and not connected to the Government of India. This sheet only helps you prepare; your answers count only on se.census.gov.in or when you give them to the enumerator.", w - mm(compactBlank ? 50 : 62)), x, y1);
 
     ctx.textAlign = "right";
-    ctx.font = font(1.9, 700);
+    ctx.font = font(compactBlank ? 1.7 : 1.9, 700);
     ctx.fillStyle = meta.hasRed ? RED : MUTED;
-    ctx.fillText(truncate(ctx, meta.hasRed ? "✗ Red = correction needed (officer)" : meta.maskNote, mm(60)), x + w, y1);
+    ctx.fillText(truncate(ctx, meta.hasRed ? "✗ Red = correction needed (officer)" : meta.maskNote, mm(compactBlank ? 48 : 60)), x + w, y1);
     ctx.textAlign = "left";
 
     ctx.fillStyle = NAVY;
-    ctx.font = font(2.0, 700);
+    ctx.font = font(compactBlank ? 1.75 : 2.0, 700);
     const lead = "Made to help people in Census of India 2027";
     ctx.fillText(lead, x, y2);
     let cx = x + ctx.measureText(lead).width + mm(1.8);
-    drawFlag(ctx, cx, y2 + mm(0.2), mm(3.3));
-    cx += mm(5.1);
+    drawFlag(ctx, cx, y2 + mm(0.2), mm(compactBlank ? 3.0 : 3.3));
+    cx += mm(compactBlank ? 4.8 : 5.1);
     ctx.fillStyle = MUTED;
-    ctx.font = font(1.9, 400);
+    ctx.font = font(compactBlank ? 1.6 : 1.9, 400);
     const credit = "· Developed by wassayknp with";
     ctx.fillText(credit, cx, y2);
     cx += ctx.measureText(credit).width + mm(1.1);
-    drawHeart(ctx, cx, y2 + mm(0.2), mm(2.7), "#b3261e");
+    drawHeart(ctx, cx, y2 + mm(0.2), mm(2.6), "#b3261e");
 
     ctx.textAlign = "right";
-    ctx.font = font(1.9, 700);
+    ctx.font = font(compactBlank ? 1.7 : 1.9, 700);
     ctx.fillStyle = MUTED;
     ctx.fillText(meta.pageLabel, x + w, y2);
     ctx.textAlign = "left";
@@ -646,7 +668,8 @@ window.CENSUS_SHEET = (function () {
 
   /* The height drawHeader() really uses, so the table can fill the page
      exactly instead of leaving a gap under the last row. */
-  function headerHeight(household, blank) {
+  function headerHeight(household, blank, compactBlank) {
+    if (compactBlank) return mm(CB.headH);
     let h = MARGIN + 6.2 + 3.2 + 2.4 + 3 * 3.6 + 1.2;
     if (!blank && household && household.seDone && household.seId) h += 3.6;
     if (blank || (household && household.extra)) h += 3.6;
@@ -670,8 +693,13 @@ window.CENSUS_SHEET = (function () {
     /* Compact: four people on one A4 page, English only. It works for a blank
        sheet too, where the rows still leave a line to write on. */
     const compact = !!input.compact;
+    const compactBlank = blank && compact;
     const showHindi = !!input.hindi && !compact;
-    const baseT = compact ? T_COMPACT : T;
+    const baseT = compactBlank
+      ? Object.assign({}, T_COMPACT, {
+        tableHeadH: CB.tableHeadH, footerH: CB.footerH, subSize: 1.5
+      })
+      : compact ? T_COMPACT : T;
     const ratio = compact ? 0.36 : persons.length <= 1 ? 0.44 : persons.length === 2 ? 0.33 : 0.31;
     const qW = Math.min(mm(compact ? 112 : 120), Math.max(mm(58), contentW * ratio));
 
@@ -679,8 +707,8 @@ window.CENSUS_SHEET = (function () {
     for (let i = 0; i < persons.length; i += MAX_PERSONS) blocks.push(persons.slice(i, i + MAX_PERSONS));
     if (!blocks.length) blocks.push([]);
 
-    const headH = headerHeight(household, blank);
-    const avail = mm(PAGE.h) - headH - mm(T.footerH) - mm(baseT.tableHeadH);
+    const headH = headerHeight(household, blank, compactBlank);
+    const avail = mm(PAGE.h) - headH - mm(baseT.footerH) - mm(baseT.tableHeadH);
     const maxPages = compact ? 1 : 2;
     const minScale = compact ? 0.66 : 0.8;
     const ready = [];
@@ -692,11 +720,12 @@ window.CENSUS_SHEET = (function () {
         const row = {
           n: q.n, q: q.en, hi: q.hi, sec: q.section,
           secStart: qi === 0 || C.QUESTIONS[qi - 1].section !== q.section,
+          inlineSec: compactBlank,
           values: shown.map((p) => answer(q.n, p, opts)),
           flags: shown.map((p) => isFlagged(p.flags, keys))
         };
         const measured = Object.assign(row, measureRow(probe.ctx, row, colW, showHindi, qW, t));
-        if (blank) measured.h = Math.max(measured.h, mm(compact ? 2.4 : 6.2) * s);
+        if (blank) measured.h = Math.max(measured.h, compactBlank ? mm(CB.rowH) : mm(compact ? 2.4 : 6.2) * s);
         return measured;
       });
 
@@ -755,7 +784,7 @@ window.CENSUS_SHEET = (function () {
 
       const x = mm(MARGIN);
       const w = contentW;
-      let y = drawHeader(ctx, household, input.refIso, label, blank);
+      let y = drawHeader(ctx, household, input.refIso, label, blank, compactBlank);
       const tableTop = y;
       y = drawTableHead(ctx, page.shown, y, page.qW, page.colW, x, page.t);
       const endY = drawRows(ctx, page.rowsPage, page.shown, y, page.qW, page.colW, x, showHindi, blank, page.t);
@@ -770,12 +799,15 @@ window.CENSUS_SHEET = (function () {
         " of " + total + (pageInBlock > 1 ? " · continued" : "");
       labels.push(pageLabel);
       pageNames.push((page.shown[0] || {}).name || "");
-      drawFooter(ctx, { maskNote, hasRed: anyRed, pageLabel });
+      drawFooter(ctx, { maskNote, hasRed: anyRed, pageLabel }, compactBlank);
       drawSideLogo(ctx);
       return canvas;
     });
 
-    return { canvases, labels, pages: canvases.length, pageNames };
+    /* Row pitch in mm, so the blank sheet can be checked for writing room. */
+    const rowMM = ready.length ? ready[0].rowsPage.map((r) => Math.round((r.h / MM) * 100) / 100) : [];
+
+    return { canvases, labels, pages: canvases.length, pageNames, rowMM };
   }
 
   /* ---------- PDF: one JPEG per A4 landscape page ---------- */
