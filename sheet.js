@@ -235,7 +235,9 @@ window.CENSUS_SHEET = (function () {
   function measureRow(ctx, row, colW, showHindi, qW, t) {
     const bandH = row.secStart && !row.inlineSec ? mm(t.secH) : 0;
     const qMax = qW - mm(2.8);
-    const lead = row.inlineSec ? String(row.sec || "").toUpperCase() + " · " : "";
+    /* Only the first question of a section carries the inline section name,
+       exactly like the section band on the filled sheet. */
+    const lead = row.inlineSec && row.secStart ? String(row.sec || "").toUpperCase() + " · " : "";
     ctx.font = font(t.qSize, 600);
     const en = wrapLines(ctx, lead + row.n + ". " + row.q, qMax);
     let hi = [];
