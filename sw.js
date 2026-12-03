@@ -1,6 +1,6 @@
 /* Network first, cache as the offline fallback: a new version reaches phones on
    the next online visit, and the sheet still opens at the enumerator's table. */
-const CACHE = "census2027-v20";
+const CACHE = "census2027-v21";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll([

@@ -1336,8 +1336,9 @@
             return;
           }
           await navigator.clipboard.writeText(url);
-          shareApp.textContent = "Link copied";
-          setTimeout(() => { shareApp.textContent = "Share this app"; }, 2000);
+          const label = shareApp.querySelector("span") || shareApp;
+          label.textContent = "Link copied";
+          setTimeout(() => { label.textContent = "Share this app"; }, 2000);
         } catch (err) {
           if (err && err.name === "AbortError") return;
           window.prompt("Copy this link", url);
