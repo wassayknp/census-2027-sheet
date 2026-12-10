@@ -447,16 +447,16 @@
     s.push(txt("Address — country (Q30e)", "देश", "permanentCountry", p, { placeholder: "India" }));
     s.push("</div></section>");
 
-    s.push('<section class="section"><h3>Children · Q31–33 <small>(women only — asked of ever-married women)</small></h3><div class="grid">');
+    s.push('<section class="section"><h3>Children · Q31–33 <small>(women only)</small></h3><div class="grid">');
     s.push(group("Q31 · Children surviving at present", "वर्तमान में जीवित बच्चे",
-      txt("Male count (Q31a)", "पुरुष", "childrenSurvivingMale", p, { type: "number", max: 40, show: "woman" }) +
-      txt("Female count (Q31b)", "महिला", "childrenSurvivingFemale", p, { type: "number", max: 40, show: "woman" })));
+      txt("Male count (Q31a)", "पुरुष", "childrenSurvivingMale", p, { type: "number", max: 40, show: "womanEverMarried" }) +
+      txt("Female count (Q31b)", "महिला", "childrenSurvivingFemale", p, { type: "number", max: 40, show: "womanEverMarried" })));
     s.push(group("Q32 · Children ever born alive", "कभी भी जीवित पैदा हुए बच्चे",
-      txt("Male count (Q32a)", "पुरुष", "childrenEverBornMale", p, { type: "number", max: 40, show: "woman" }) +
-      txt("Female count (Q32b)", "महिला", "childrenEverBornFemale", p, { type: "number", max: 40, show: "woman" })));
+      txt("Male count (Q32a)", "पुरुष", "childrenEverBornMale", p, { type: "number", max: 40, show: "womanEverMarried" }) +
+      txt("Female count (Q32b)", "महिला", "childrenEverBornFemale", p, { type: "number", max: 40, show: "womanEverMarried" })));
     s.push(group("Q33 · Children born alive in the last one year", "पिछले एक वर्ष में जीवित जन्म",
-      txt("Male count (Q33a)", "पुरुष", "childrenLastYearMale", p, { type: "number", max: 10, show: "woman" }) +
-      txt("Female count (Q33b)", "महिला", "childrenLastYearFemale", p, { type: "number", max: 10, show: "woman" })));
+      txt("Male count (Q33a)", "पुरुष", "childrenLastYearMale", p, { type: "number", max: 10, show: "womanNowMarried" }) +
+      txt("Female count (Q33b)", "महिला", "childrenLastYearFemale", p, { type: "number", max: 10, show: "womanNowMarried" })));
     s.push('<span class="inline-note" data-childwarn></span>');
     s.push("</div></section>");
 
@@ -481,7 +481,6 @@
   const everMarried = (p) => !!p.marital && p.marital !== "Never married";
   const PREDICATES = {
     everMarried,
-    woman: (p) => p.sex === "Female",
     womanEverMarried: (p) => p.sex === "Female" && everMarried(p),
     womanNowMarried: (p) => p.sex === "Female" && p.marital === "Currently married",
     workedYes: (p) => p.worked === "Yes",
