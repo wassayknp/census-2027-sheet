@@ -7,7 +7,7 @@ window.CENSUS_SHEET = (function () {
   const C = window.CENSUS;
   const MM = 96 / 25.4;
   const PAGE = { w: 297, h: 210 };
-  const MARGIN = 8;
+  const MARGIN = 6;
   const SCALE = 2;
   const INK = "#16202f";
   const MUTED = "#5b6475";
@@ -21,7 +21,7 @@ window.CENSUS_SHEET = (function () {
   const FONT = "'Noto Sans','Nirmala UI',system-ui,Arial,sans-serif";
   /* At most this many people per column group. Extra people go to their own
      numbered group, so pages read 1a, 1b … 2a, 2b … instead of squeezing. */
-  const MAX_PERSONS = 4;
+  const MAX_PERSONS = 6;
   const ENUM_BOX_FULL_H = 22.5;
   const ENUM_BOX_SHORT_H = 11.5;
   /* When the house-listing is already done in the portal (the default), only
@@ -38,25 +38,26 @@ window.CENSUS_SHEET = (function () {
     nameSize: 2.75, subSize: 2.15, qHead: 2.6,
     secH: 4.4, secSize: 2.25,
     padY: 0.6, rowPad: 0.55,
-    headH: 36.5, tableHeadH: 7.6, footerH: 16.5
+    headH: 36.5, tableHeadH: 7.6, footerH: 13.5
   };
 
-  /* Compact: the same 40 questions for four people, all English, on one A4
-     landscape page. Smaller type and very little padding inside a row. */
+  /* Compact: the same 40 questions for six people, all English, on one A4
+     landscape page. Narrow question column, larger answer type and almost no
+     padding inside a row. */
   const T_COMPACT = {
-    qSize: 1.95, qLine: 2.25,
+    qSize: 2.15, qLine: 2.45,
     hiSize: 0, hiLine: 0,
-    pSize: 1.95, pLine: 2.25,
-    nameSize: 2.05, subSize: 1.7, qHead: 1.95,
-    secH: 3.4, secSize: 1.9,
-    padY: 0.3, rowPad: 0.3,
-    headH: 36.5, tableHeadH: 6.2, footerH: 16.5
+    pSize: 2.15, pLine: 2.45,
+    nameSize: 2.25, subSize: 1.85, qHead: 2.1,
+    secH: 3.4, secSize: 2.0,
+    padY: 0.18, rowPad: 0.18,
+    headH: 36.5, tableHeadH: 5.4, footerH: 13.5
   };
 
   /* Compact blank sheet: 40 empty rows still have to be big enough to write
      answers by hand. A tighter header and footer plus inline section names
      (no separate band) buys each row ~1.5 mm more height on the same page. */
-  const CB = { rowH: 4.0, headH: 28.5, tableHeadH: 4.6, footerH: 13.0, enumBox: 6.6 };
+  const CB = { rowH: 4.0, headH: 27.5, tableHeadH: 4.6, footerH: 12.0, enumBox: 6.6 };
 
   function scaleT(s, base) {
     const b = base || T;
@@ -164,6 +165,16 @@ window.CENSUS_SHEET = (function () {
     return bits + (p[k + "FromFamily"] ? " (from this family)" : "");
   }
 
+  /* Q31–33 print the total, then the male and female count. */
+  function kidAnswer(total, male, female) {
+    const bits = [];
+    const has = (v) => v !== "" && v != null;
+    if (has(total)) bits.push(total + " total");
+    if (has(male)) bits.push(male + " male");
+    if (has(female)) bits.push(female + " female");
+    return bits.join(" · ");
+  }
+
   function answer(n, p, o) {
     const idv = (v) => (o.fullIds ? String(v || "") : maskId(v));
     const join = (arr, sep) => (Array.isArray(arr) ? arr.filter(Boolean).join(sep || "; ") : "");
@@ -219,20 +230,22 @@ window.CENSUS_SHEET = (function () {
       }
       case 28: return p.migrationReason || "";
       case 29: return p.stayYears !== "" && p.stayYears != null ? p.stayYears + " yrs" : "";
-      case 30: return p.permanentAddress || "";
-      case 31: return p.childrenSurviving !== "" && p.childrenSurviving != null ? String(p.childrenSurviving) : "";
-      case 32: return p.childrenEverBorn !== "" && p.childrenEverBorn != null ? String(p.childrenEverBorn) : "";
-      case 33: return p.childrenLastYear !== "" && p.childrenLastYear != null ? String(p.childrenLastYear) : "";
+      case 30: return [p.permanentAddress, p.permanentCity, p.permanentDistrict, p.permanentState, p.permanentCountry]
+        .filter(Boolean).join(", ");
+      case 31: return kidAnswer(p.childrenSurviving, p.childrenSurvivingMale, p.childrenSurvivingFemale);
+      case 32: return kidAnswer(p.childrenEverBorn, p.childrenEverBornMale, p.childrenEverBornFemale);
+      case 33: return kidAnswer(p.childrenLastYear, p.childrenLastYearMale, p.childrenLastYearFemale);
       case 34: {
-        if (!p.covidLocation) return "";
+        if (p.covidVaccinated === "No") return "No";
+        if (!p.covidLocation) return p.covidVaccinated || "";
         if (p.covidLocation !== "Within India") return p.covidLocation;
         return ["Within India", p.covidState, p.covidDistrict].filter(Boolean).join(", ");
       }
       case 35: return p.bankAccounts !== "" && p.bankAccounts != null ? String(p.bankAccounts) : "";
       case 36: return idv(p.mobileNo);
-      case 37: return idv(p.aadhaarNo);
-      case 38: return idv(p.voterIdNo);
-      case 39: return idv(p.passportNo);
+      case 37: return p.hasAadhaar === "No" ? "No" : idv(p.aadhaarNo);
+      case 38: return p.hasVoterId === "No" ? "No" : idv(p.voterIdNo);
+      case 39: return p.hasPassport === "No" ? "No" : idv(p.passportNo);
       case 40: return p.drivingLicence || "";
       default: return "";
     }
@@ -249,6 +262,9 @@ window.CENSUS_SHEET = (function () {
     const s = String(text)
       .replace(/(\d+)\s+yrs\b/g, "$1 वर्ष")
       .replace(/^also /, "तथा ")
+      .replace(/(\d+)\s+total\b/g, "$1 कुल")
+      .replace(/(\d+)\s+male\b/g, "$1 पुरुष")
+      .replace(/(\d+)\s+female\b/g, "$1 महिला")
       .replace(/\bOther: /g, "अन्य: ")
       .replace(/No disability/g, "कोई निःशक्तता नहीं")
       .replace(/\(from this family\)/g, "(इस परिवार से)");
@@ -760,9 +776,9 @@ window.CENSUS_SHEET = (function () {
       })
       : compact ? T_COMPACT : T;
     const ratio = compact
-      ? (hi ? 0.4 : 0.36)
-      : persons.length <= 1 ? 0.44 : persons.length === 2 ? 0.33 : 0.31;
-    const qW = Math.min(mm(compact ? 112 : 120), Math.max(mm(58), contentW * ratio));
+      ? (hi ? 0.34 : 0.30)
+      : persons.length <= 1 ? 0.44 : persons.length === 2 ? 0.33 : persons.length <= 4 ? 0.31 : 0.29;
+    const qW = Math.min(mm(compact ? 104 : 120), Math.max(mm(54), contentW * ratio));
 
     const blocks = [];
     for (let i = 0; i < persons.length; i += MAX_PERSONS) blocks.push(persons.slice(i, i + MAX_PERSONS));

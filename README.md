@@ -32,11 +32,11 @@ The included workflow (`.github/workflows/pages.yml`) publishes the folder as-is
 - Your State's dates are shown at the top of the page: self-enumeration window, enumerator visit, revisional round and census day.
 - Mark any answer with the red **!** button to mean *correction needed — to be done by officer*. Those answers print in red on a light red cell (a flagged household detail prints red in the header too), with a red legend in the footer.
 - **Step 4 — enumerator block:** the extra house-listing items the enumerator's app asks for (HLO serial, building and census house numbers, GPS, floor/wall/roof material, rooms, ownership, water, toilet, electricity, fuel, assets, enumerator name and ID, visit date, whether it was typed into the app, remarks). You can write these on the printed sheet first and type them in later. If the HLO is already done in the portal, tick **HLO is already done** and those fields are skipped — the printed sheet then keeps only 4 lines to write by hand: HLO serial no., census house no., enumerator name and date of visit.
-- **Step 5 — sheet options:** print/PDF, JPG, share, or a **blank sheet to fill by hand**. Tick the blank option and the sheet prints empty — blank header lines, blank house/enumerator lines and ruled answer cells, in 1 to 4 person columns. None of the typed answers are printed, so the same blank form can be printed and filled with a pen.
+- **Step 5 — sheet options:** print/PDF, JPG, share, or a **blank sheet to fill by hand**. Tick the blank option and the sheet prints empty — blank header lines, blank house/enumerator lines and ruled answer cells, in 1 to 6 person columns. None of the typed answers are printed, so the same blank form can be printed and filled with a pen.
 
 ## The sheet
 
-- A4 landscape, one column per person, at most 4 people per page. When a family has more people, the extra ones get their own page group, numbered **1a, 1b … 2a, 2b …** ("Page 1a of 6", "1b · continued"), so a wide family never squeezes the columns.
+- A4 landscape, one column per person, at most 6 people per page. When a family has more people, the extra ones get their own page group, numbered **1a, 1b … 2a, 2b …** ("Page 1a of 6", "1b · continued"), so a wide family never squeezes the columns.
 - Downloads keep the same pixels as the print: the page is drawn on a canvas at 2× and the PDF, the JPG and the printer all use that drawing.
 - Aadhaar, voter ID, passport and mobile numbers show only the last 4 digits unless you turn that off.
 

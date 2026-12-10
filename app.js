@@ -35,8 +35,12 @@
       birthPlaceType: "", birthPlaceVillage: "", birthDistrict: "", birthState: "",
       lastResidence: "", lastResidencePlace: "", lastResidenceState: "",
       migrationReason: "", stayYears: "", sinceBirth: false, permanentAddress: "",
-      childrenSurviving: "", childrenEverBorn: "", childrenLastYear: "",
-      covidLocation: "", covidState: "", covidDistrict: "", bankAccounts: "",
+      permanentCity: "", permanentDistrict: "", permanentState: "", permanentCountry: "",
+      childrenSurviving: "", childrenSurvivingMale: "", childrenSurvivingFemale: "",
+      childrenEverBorn: "", childrenEverBornMale: "", childrenEverBornFemale: "",
+      childrenLastYear: "", childrenLastYearMale: "", childrenLastYearFemale: "",
+      covidVaccinated: "", covidLocation: "", covidState: "", covidDistrict: "", bankAccounts: "",
+      hasAadhaar: "", hasVoterId: "", hasPassport: "",
       mobileNo: "", aadhaarNo: "", voterIdNo: "", passportNo: "",
       drivingLicence: "", flags: {}
     };
@@ -72,6 +76,11 @@
             if (!np.hasDisability && Array.isArray(np.disabilities) && np.disabilities.length) {
               np.hasDisability = "Yes";
             }
+            /* Answers saved before the yes / no gates existed count as a yes. */
+            if (!np.covidVaccinated && np.covidLocation) np.covidVaccinated = "Yes";
+            if (!np.hasAadhaar && np.aadhaarNo) np.hasAadhaar = "Yes";
+            if (!np.hasVoterId && np.voterIdNo) np.hasVoterId = "Yes";
+            if (!np.hasPassport && np.passportNo) np.hasPassport = "Yes";
             if (!np.digitalLiteracy) {
               if (np.digitalComputer === "Yes" || np.digitalMobile === "Yes" || np.digitalInternet === "Yes") {
                 np.digitalLiteracy = "Yes (Digitally Literate)";
@@ -336,6 +345,9 @@
   }
 
   /* ---------- person form ---------- */
+  /* Q37–39 are asked as yes / no first; the number is asked only when the
+     answer is yes. Q36 (mobile) has no such gate in the schedule. */
+  const ID_GATES = { aadhaar: "hasAadhaar", voterId: "hasVoterId", passport: "hasPassport" };
   function idBlock(p, kind) {
     const q = C.ID_KINDS.find((k) => k.key === kind);
     if (kind === "drivingLicence") {
@@ -345,9 +357,14 @@
     const spec = kind === "mobile"
       ? { placeholder: "10 digits, starts 5–9", maxlength: 10, pattern: "[5-9][0-9]{9}", hint: "10 digits, starting with 5, 6, 7, 8 or 9." }
       : kind === "aadhaar"
-        ? { placeholder: "12 digits", maxlength: 12, pattern: "[0-9]{12}", hint: "Aadhaar numbers are 12 digits." }
+        ? { placeholder: "12 digits", maxlength: 12, pattern: "[0-9]{12}", hint: "Aadhaar is exactly 12 digits — only digits can be typed.<span class=\"inline-note warn\" data-aadhnote></span>" }
         : { placeholder: "Number", hint: "" };
-    return txt(q.label + " (Q" + q.n + ")", "यदि उपलब्ध हो", kind + "No", p, spec);
+    const gate = ID_GATES[kind];
+    const ask = gate
+      ? radios(q.label + " available? (Q" + q.n + ")", "उपलब्ध है?", gate, p, C.YES_NO)
+      : "";
+    return ask + txt(q.label + " (Q" + q.n + ")", "यदि उपलब्ध हो", kind + "No", p,
+      gate ? Object.assign({}, spec, { show: gate }) : spec);
   }
 
   function personFormHTML(p) {
@@ -419,19 +436,33 @@
     s.push(sel("Last residence — State / UT (Q27)", "राज्य", "lastResidenceState", p, C.STATES, { show: "moved" }));
     s.push(sel("Reason for migration (Q28)", "स्थान परिवर्तन का कारण", "migrationReason", p, C.MIGRATION_REASON, { show: "moved" }));
     s.push(txt("Duration of stay here, in years (Q29)", "निवास की अवधि (वर्ष)", "stayYears", p, { type: "number", max: 130, show: "moved", hint: "Less than one year → 00" }));
-    s.push(area("Permanent residential address (Q30)", "स्थायी निवास पता", "permanentAddress", p, { placeholder: "House, street, village/town, district, State, PIN" }));
+    s.push(area("Permanent residential address (Q30)", "स्थायी निवास पता", "permanentAddress", p, { placeholder: "House / building, street or lane, area, PIN" }));
+    s.push(txt("Address — city / town (Q30)", "नगर / गाँव", "permanentCity", p));
+    s.push(txt("Address — district (Q30)", "ज़िला", "permanentDistrict", p));
+    s.push(sel("Address — State / UT (Q30)", "राज्य / केंद्र शासित प्रदेश", "permanentState", p, C.STATES));
+    s.push(txt("Address — country (Q30)", "देश", "permanentCountry", p, { placeholder: "India" }));
     s.push("</div></section>");
 
     s.push('<section class="section"><h3>Children · Q31–33 <small>(women only)</small></h3><div class="grid">');
-    s.push(txt("Children surviving at present (Q31)", "वर्तमान में जीवित बच्चे", "childrenSurviving", p, { type: "number", max: 40, show: "womanEverMarried" }));
-    s.push(txt("Children ever born alive (Q32)", "कभी भी जीवित पैदा हुए बच्चे", "childrenEverBorn", p, { type: "number", max: 40, show: "womanEverMarried" }));
-    s.push(txt("Children born alive in the last one year (Q33)", "पिछले एक वर्ष में जीवित जन्म", "childrenLastYear", p, { type: "number", max: 10, show: "womanNowMarried" }));
+    s.push(group("Q31 · Children surviving at present", "वर्तमान में जीवित बच्चे",
+      txt("Total (Q31)", "कुल", "childrenSurviving", p, { type: "number", max: 40, show: "womanEverMarried" }) +
+      txt("Male (Q31)", "पुरुष", "childrenSurvivingMale", p, { type: "number", max: 40, show: "womanEverMarried" }) +
+      txt("Female (Q31)", "महिला", "childrenSurvivingFemale", p, { type: "number", max: 40, show: "womanEverMarried" })));
+    s.push(group("Q32 · Children ever born alive", "कभी भी जीवित पैदा हुए बच्चे",
+      txt("Total (Q32)", "कुल", "childrenEverBorn", p, { type: "number", max: 40, show: "womanEverMarried" }) +
+      txt("Male (Q32)", "पुरुष", "childrenEverBornMale", p, { type: "number", max: 40, show: "womanEverMarried" }) +
+      txt("Female (Q32)", "महिला", "childrenEverBornFemale", p, { type: "number", max: 40, show: "womanEverMarried" })));
+    s.push(group("Q33 · Children born alive in the last one year", "पिछले एक वर्ष में जीवित जन्म",
+      txt("Total (Q33)", "कुल", "childrenLastYear", p, { type: "number", max: 10, show: "womanNowMarried" }) +
+      txt("Male (Q33)", "पुरुष", "childrenLastYearMale", p, { type: "number", max: 10, show: "womanNowMarried" }) +
+      txt("Female (Q33)", "महिला", "childrenLastYearFemale", p, { type: "number", max: 10, show: "womanNowMarried" })));
     s.push('<span class="inline-note" data-childwarn></span>');
     s.push("</div></section>");
 
     s.push('<section class="section"><h3>Other particulars · Q34–40</h3><div class="grid">');
     s.push(group("Q34 · Place of Covid-19 vaccination", "कोविड-19 टीकाकरण का स्थान",
-      radios("Where was the vaccination given? (Q34)", "टीकाकरण का स्थान", "covidLocation", p, C.COVID_LOCATION) +
+      radios("Was the person vaccinated for Covid-19? (Q34)", "क्या टीकाकरण हुआ?", "covidVaccinated", p, C.YES_NO) +
+      radios("Where was the vaccination given? (Q34)", "टीकाकरण का स्थान", "covidLocation", p, C.COVID_LOCATION, { show: "covidYes" }) +
       sel("State / UT (Q34)", "राज्य / केंद्र शासित प्रदेश", "covidState", p, C.STATES, { show: "covidInIndia" }) +
       txt("District (Q34)", "ज़िला", "covidDistrict", p, { show: "covidInIndia" })));
     s.push(txt("Total number of bank accounts (Q35)", "बैंक खातों की संख्या", "bankAccounts", p, { type: "number", max: 30, placeholder: "0 if none" }));
@@ -463,7 +494,11 @@
     langOther: (p) => p.motherTongue === "Other language",
     notNeverAttended: (p) => p.attending !== "Never attended",
     eduStream: (p) => p.attending !== "Never attended" && !!p.education && p.education !== "Below primary" && p.education !== "Primary",
-    covidInIndia: (p) => p.covidLocation === "Within India"
+    covidYes: (p) => p.covidVaccinated === "Yes",
+    covidInIndia: (p) => p.covidVaccinated === "Yes" && p.covidLocation === "Within India",
+    hasAadhaar: (p) => p.hasAadhaar === "Yes",
+    hasVoterId: (p) => p.hasVoterId === "Yes",
+    hasPassport: (p) => p.hasPassport === "Yes"
   };
 
   /* ---------- compulsory items in the notified 40-question schedule ----------
@@ -506,7 +541,8 @@
     { k: "childrenSurviving", q: 31, t: "Children surviving", when: (p) => p.sex === "Female" && everMarried(p) },
     { k: "childrenEverBorn", q: 32, t: "Children ever born", when: (p) => p.sex === "Female" && everMarried(p) },
     { k: "childrenLastYear", q: 33, t: "Births last year", when: (p) => p.sex === "Female" && p.marital === "Currently married" },
-    { k: "covidLocation", q: 34, t: "Covid vaccination place" },
+    { k: "covidVaccinated", q: 34, t: "Covid vaccination" },
+    { k: "covidLocation", q: 34, t: "Covid vaccination place", when: (p) => p.covidVaccinated === "Yes" },
     { k: "bankAccounts", q: 35, t: "Bank accounts" }
   ];
 
@@ -580,15 +616,29 @@
       const rule = PREDICATES[el.getAttribute("data-show")];
       el.classList.toggle("is-hidden", !(rule && rule(p)));
     });
+    const an = $("[data-aadhnote]", card);
+    if (an) {
+      const n = String(p.aadhaarNo || "").length;
+      an.textContent = n && n !== 12 ? " " + n + " of 12 digits typed." : "";
+    }
     const warn = $("[data-childwarn]", card);
     if (warn) {
       const s = Number(p.childrenSurviving), e = Number(p.childrenEverBorn);
+      const badSum = [
+        [p.childrenSurviving, p.childrenSurvivingMale, p.childrenSurvivingFemale],
+        [p.childrenEverBorn, p.childrenEverBornMale, p.childrenEverBornFemale],
+        [p.childrenLastYear, p.childrenLastYearMale, p.childrenLastYearFemale]
+      ].some(([t, m, f]) => t !== "" && (m !== "" || f !== "") &&
+        Number(t) !== Number(m || 0) + Number(f || 0));
       if (p.childrenSurviving !== "" && p.childrenEverBorn !== "" && s > e) {
         warn.className = "inline-note warn";
         warn.textContent = "Children surviving cannot be more than children ever born.";
+      } else if (badSum) {
+        warn.className = "inline-note warn";
+        warn.textContent = "Male + female should add up to the total.";
       } else {
         warn.className = "inline-note";
-        warn.textContent = "Stillbirths, adopted children and the husband's children from an earlier marriage are not counted.";
+        warn.textContent = "Write the total, then the male and female count — for example: total 4, 2 male and 2 female.";
       }
     }
   }
@@ -632,13 +682,20 @@
     addIf(moved, p.lastResidencePlace); addIf(moved, p.lastResidenceState);
     addIf(moved, p.migrationReason); addIf(moved, p.stayYears);
     add(p.permanentAddress);
+    add(p.permanentCity); add(p.permanentDistrict); add(p.permanentState); add(p.permanentCountry);
     addIf(woman && married, p.childrenSurviving);
     addIf(woman && married, p.childrenEverBorn);
     addIf(woman && p.marital === "Currently married", p.childrenLastYear);
-    add(p.covidLocation);
-    addIf(p.covidLocation === "Within India", p.covidState); addIf(p.covidLocation === "Within India", p.covidDistrict);
+    add(p.covidVaccinated);
+    addIf(p.covidVaccinated === "Yes", p.covidLocation);
+    addIf(p.covidVaccinated === "Yes" && p.covidLocation === "Within India", p.covidState);
+    addIf(p.covidVaccinated === "Yes" && p.covidLocation === "Within India", p.covidDistrict);
     add(p.bankAccounts);
-    add(p.mobileNo); add(p.aadhaarNo); add(p.voterIdNo); add(p.passportNo); add(p.drivingLicence);
+    add(p.mobileNo);
+    add(p.hasAadhaar); addIf(p.hasAadhaar === "Yes", p.aadhaarNo);
+    add(p.hasVoterId); addIf(p.hasVoterId === "Yes", p.voterIdNo);
+    add(p.hasPassport); addIf(p.hasPassport === "Yes", p.passportNo);
+    add(p.drivingLicence);
 
     const total = answers.length;
     const done = answers.filter(Boolean).length;
@@ -836,6 +893,18 @@
       markSheetStale();
       return;
     }
+    if (key === "covidVaccinated" || key === "hasAadhaar" || key === "hasVoterId" || key === "hasPassport") {
+      /* A "No" hides the follow-up fields and drops their answers. */
+      if (key === "covidVaccinated" && p.covidVaccinated === "No") {
+        p.covidLocation = ""; p.covidState = ""; p.covidDistrict = "";
+      }
+      const clearKey = { hasAadhaar: "aadhaarNo", hasVoterId: "voterIdNo", hasPassport: "passportNo" }[key];
+      if (clearKey && p[key] === "No") p[clearKey] = "";
+      renderPerson();
+      save();
+      markSheetStale();
+      return;
+    }
     if (key === "attending" && p.attending === "Never attended") {
       p.education = "";
       p.stream = "";
@@ -942,15 +1011,24 @@
   }
 
   /* ---------- people actions ---------- */
+  /* Open the person's form at Q1 instead of jumping to the top of the page. */
+  function focusFirstField() {
+    const detail = $("#personDetail");
+    if (detail) detail.scrollIntoView({ block: "start", behavior: "smooth" });
+    const el = $('[data-key="name"]');
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    el.classList.add("focus-flash");
+    setTimeout(() => el.classList.remove("focus-flash"), 900);
+  }
+
   function goToPerson(id) {
     state.activeId = id;
     $("#personDetail").classList.remove("is-hidden");
     renderPerson();
     save();
     markSheetStale();
-    const tab = $('.tab[data-person="' + id + '"]');
-    if (tab) tab.scrollIntoView({ block: "nearest", inline: "center" });
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    focusFirstField();
   }
 
   function addPerson() {
@@ -961,6 +1039,7 @@
     renderPerson();
     save();
     markSheetStale();
+    focusFirstField();
   }
 
   function bindPeople() {
@@ -1155,14 +1234,14 @@
       hindi: $("#optHindi").checked && !isCompact() && !hi,
       compact: isCompact(),
       blank: $("#optBlank").checked,
-      blankCols: Number($("#optBlankCols").value) || 4,
+      blankCols: Number($("#optBlankCols").value) || 6,
       refIso: refISO()
     };
   }
   function updateMeta(pages, persons) {
     const langLabel = sheetLang() === "hi" ? " · हिंदी" : "";
     if ($("#optBlank").checked) {
-      const cols = Number($("#optBlankCols").value) || 4;
+      const cols = Number($("#optBlankCols").value) || 6;
       $("#sheetMeta").textContent = "Blank sheet to fill by hand · " + cols +
         (cols === 1 ? " person column" : " person columns") +
         " · " + pages + (pages === 1 ? " page" : " pages") +
@@ -1276,9 +1355,9 @@
       $("#hindiToggle").classList.toggle("is-disabled", noSecondLine);
       const langLabel = hindi ? " · हिंदी" : "";
       $("#sheetMeta").textContent = on
-        ? "Blank sheet to fill by hand" + (compact ? " · compact · 4 people per page" : "") + langLabel + " · A4 landscape"
+        ? "Blank sheet to fill by hand" + (compact ? " · compact · 6 people per page" : "") + langLabel + " · A4 landscape"
         : compact
-          ? "Compact · 4 people on one A4 page" + (hindi ? " · हिंदी" : " · English only")
+          ? "Compact · 6 people on one A4 page" + (hindi ? " · हिंदी" : " · English only")
           : "A4 landscape · all 40 questions" + langLabel;
       markSheetStale();
     };

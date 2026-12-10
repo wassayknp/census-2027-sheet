@@ -221,10 +221,14 @@ window.CENSUS = (function () {
     22: ["workerClass"], 23: ["nonEconomic"], 24: ["seeking"], 25: ["travel"],
     26: ["birthPlaceType", "birthPlaceVillage", "birthDistrict", "birthState"],
     27: ["lastResidence", "lastResidencePlace", "lastResidenceState"],
-    28: ["migrationReason"], 29: ["stayYears"], 30: ["permanentAddress"],
-    31: ["childrenSurviving"], 32: ["childrenEverBorn"], 33: ["childrenLastYear"],
-    34: ["covidLocation", "covidState", "covidDistrict"], 35: ["bankAccounts"], 36: ["mobileNo"], 37: ["aadhaarNo"],
-    38: ["voterIdNo"], 39: ["passportNo"], 40: ["drivingLicence"]
+    28: ["migrationReason"], 29: ["stayYears"],
+    30: ["permanentAddress", "permanentCity", "permanentDistrict", "permanentState", "permanentCountry"],
+    31: ["childrenSurviving", "childrenSurvivingMale", "childrenSurvivingFemale"],
+    32: ["childrenEverBorn", "childrenEverBornMale", "childrenEverBornFemale"],
+    33: ["childrenLastYear", "childrenLastYearMale", "childrenLastYearFemale"],
+    34: ["covidVaccinated", "covidLocation", "covidState", "covidDistrict"], 35: ["bankAccounts"], 36: ["mobileNo"],
+    37: ["hasAadhaar", "aadhaarNo"], 38: ["hasVoterId", "voterIdNo"], 39: ["hasPassport", "passportNo"],
+    40: ["drivingLicence"]
   };
 
   const STATES = [

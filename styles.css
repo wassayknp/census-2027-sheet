@@ -557,7 +557,8 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
 }
 
 /* ---------- closable person detail box ---------- */
-.person-detail { position: relative; }
+.person-detail { position: relative; scroll-margin-top: 76px; }
+.field input.focus-flash { box-shadow: 0 0 0 3px rgba(18, 34, 74, .28); border-color: var(--navy); }
 .close-detail {
   position: absolute; top: 6px; right: 10px; z-index: 2;
   width: 30px; height: 30px;
