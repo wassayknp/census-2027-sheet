@@ -76,6 +76,10 @@
             if (!np.hasDisability && Array.isArray(np.disabilities) && np.disabilities.length) {
               np.hasDisability = "Yes";
             }
+            /* A saved male and female count sets the total for the sheet. */
+            ["childrenSurviving", "childrenEverBorn", "childrenLastYear"].forEach((b) => {
+              if (np[b + "Male"] !== "" || np[b + "Female"] !== "") np[b] = childTotal(np, b);
+            });
             /* Answers saved before the yes / no gates existed count as a yes. */
             if (!np.covidVaccinated && np.covidLocation) np.covidVaccinated = "Yes";
             if (!np.hasAadhaar && np.aadhaarNo) np.hasAadhaar = "Yes";
@@ -445,17 +449,14 @@
 
     s.push('<section class="section"><h3>Children · Q31–33 <small>(women only)</small></h3><div class="grid">');
     s.push(group("Q31 · Children surviving at present", "वर्तमान में जीवित बच्चे",
-      txt("Total (Q31a)", "कुल", "childrenSurviving", p, { type: "number", max: 40, show: "womanEverMarried" }) +
-      txt("Male (Q31b)", "पुरुष", "childrenSurvivingMale", p, { type: "number", max: 40, show: "womanEverMarried" }) +
-      txt("Female (Q31c)", "महिला", "childrenSurvivingFemale", p, { type: "number", max: 40, show: "womanEverMarried" })));
+      txt("Male count (Q31a)", "पुरुष", "childrenSurvivingMale", p, { type: "number", max: 40, show: "womanEverMarried" }) +
+      txt("Female count (Q31b)", "महिला", "childrenSurvivingFemale", p, { type: "number", max: 40, show: "womanEverMarried" })));
     s.push(group("Q32 · Children ever born alive", "कभी भी जीवित पैदा हुए बच्चे",
-      txt("Total (Q32a)", "कुल", "childrenEverBorn", p, { type: "number", max: 40, show: "womanEverMarried" }) +
-      txt("Male (Q32b)", "पुरुष", "childrenEverBornMale", p, { type: "number", max: 40, show: "womanEverMarried" }) +
-      txt("Female (Q32c)", "महिला", "childrenEverBornFemale", p, { type: "number", max: 40, show: "womanEverMarried" })));
+      txt("Male count (Q32a)", "पुरुष", "childrenEverBornMale", p, { type: "number", max: 40, show: "womanEverMarried" }) +
+      txt("Female count (Q32b)", "महिला", "childrenEverBornFemale", p, { type: "number", max: 40, show: "womanEverMarried" })));
     s.push(group("Q33 · Children born alive in the last one year", "पिछले एक वर्ष में जीवित जन्म",
-      txt("Total (Q33a)", "कुल", "childrenLastYear", p, { type: "number", max: 10, show: "womanNowMarried" }) +
-      txt("Male (Q33b)", "पुरुष", "childrenLastYearMale", p, { type: "number", max: 10, show: "womanNowMarried" }) +
-      txt("Female (Q33c)", "महिला", "childrenLastYearFemale", p, { type: "number", max: 10, show: "womanNowMarried" })));
+      txt("Male count (Q33a)", "पुरुष", "childrenLastYearMale", p, { type: "number", max: 10, show: "womanNowMarried" }) +
+      txt("Female count (Q33b)", "महिला", "childrenLastYearFemale", p, { type: "number", max: 10, show: "womanNowMarried" })));
     s.push('<span class="inline-note" data-childwarn></span>');
     s.push("</div></section>");
 
@@ -538,9 +539,12 @@
     { k: "migrationReason", q: 28, t: "Reason for migration", when: (p) => !!p.lastResidence && p.lastResidence !== "Same as birth place" && p.lastResidence !== "Same village / town" },
     { k: "stayYears", q: 29, t: "Years here", when: (p) => !!p.lastResidence && p.lastResidence !== "Same as birth place" && p.lastResidence !== "Same village / town" },
     { k: "permanentAddress", q: 30, t: "Permanent address" },
-    { k: "childrenSurviving", q: 31, t: "Children surviving", when: (p) => p.sex === "Female" && everMarried(p) },
-    { k: "childrenEverBorn", q: 32, t: "Children ever born", when: (p) => p.sex === "Female" && everMarried(p) },
-    { k: "childrenLastYear", q: 33, t: "Births last year", when: (p) => p.sex === "Female" && p.marital === "Currently married" },
+    { k: "childrenSurvivingMale", q: 31, t: "Children surviving — male", when: (p) => p.sex === "Female" && everMarried(p) },
+    { k: "childrenSurvivingFemale", q: 31, t: "Children surviving — female", when: (p) => p.sex === "Female" && everMarried(p) },
+    { k: "childrenEverBornMale", q: 32, t: "Children ever born — male", when: (p) => p.sex === "Female" && everMarried(p) },
+    { k: "childrenEverBornFemale", q: 32, t: "Children ever born — female", when: (p) => p.sex === "Female" && everMarried(p) },
+    { k: "childrenLastYearMale", q: 33, t: "Births last year — male", when: (p) => p.sex === "Female" && p.marital === "Currently married" },
+    { k: "childrenLastYearFemale", q: 33, t: "Births last year — female", when: (p) => p.sex === "Female" && p.marital === "Currently married" },
     { k: "covidVaccinated", q: 34, t: "Covid vaccination" },
     { k: "covidLocation", q: 34, t: "Covid vaccination place", when: (p) => p.covidVaccinated === "Yes" },
     { k: "bankAccounts", q: 35, t: "Bank accounts" }
@@ -624,21 +628,12 @@
     const warn = $("[data-childwarn]", card);
     if (warn) {
       const s = Number(p.childrenSurviving), e = Number(p.childrenEverBorn);
-      const badSum = [
-        [p.childrenSurviving, p.childrenSurvivingMale, p.childrenSurvivingFemale],
-        [p.childrenEverBorn, p.childrenEverBornMale, p.childrenEverBornFemale],
-        [p.childrenLastYear, p.childrenLastYearMale, p.childrenLastYearFemale]
-      ].some(([t, m, f]) => t !== "" && (m !== "" || f !== "") &&
-        Number(t) !== Number(m || 0) + Number(f || 0));
       if (p.childrenSurviving !== "" && p.childrenEverBorn !== "" && s > e) {
         warn.className = "inline-note warn";
         warn.textContent = "Children surviving cannot be more than children ever born.";
-      } else if (badSum) {
-        warn.className = "inline-note warn";
-        warn.textContent = "Male + female should add up to the total.";
       } else {
         warn.className = "inline-note";
-        warn.textContent = "Write the total, then the male and female count — for example: total 4, 2 male and 2 female.";
+        warn.textContent = "Example: 2 boys and 2 girls means male 2 and female 2 — 4 children in all.";
       }
     }
   }
@@ -683,9 +678,10 @@
     addIf(moved, p.migrationReason); addIf(moved, p.stayYears);
     add(p.permanentAddress);
     add(p.permanentCity); add(p.permanentDistrict); add(p.permanentState); add(p.permanentCountry);
-    addIf(woman && married, p.childrenSurviving);
-    addIf(woman && married, p.childrenEverBorn);
-    addIf(woman && p.marital === "Currently married", p.childrenLastYear);
+    addIf(woman && married, p.childrenSurvivingMale); addIf(woman && married, p.childrenSurvivingFemale);
+    addIf(woman && married, p.childrenEverBornMale); addIf(woman && married, p.childrenEverBornFemale);
+    addIf(woman && p.marital === "Currently married", p.childrenLastYearMale);
+    addIf(woman && p.marital === "Currently married", p.childrenLastYearFemale);
     add(p.covidVaccinated);
     addIf(p.covidVaccinated === "Yes", p.covidLocation);
     addIf(p.covidVaccinated === "Yes" && p.covidLocation === "Within India", p.covidState);
@@ -833,6 +829,13 @@
     });
   }
 
+  /* Total = male + female. It stays empty until one of the two is typed. */
+  function childTotal(p, base) {
+    const m = p[base + "Male"], f = p[base + "Female"];
+    if ((m === "" || m == null) && (f === "" || f == null)) return "";
+    return String(Number(m || 0) + Number(f || 0));
+  }
+
   function onFieldChange(e) {
     const el = e.target;
     const key = el.getAttribute("data-key");
@@ -892,6 +895,16 @@
       save();
       markSheetStale();
       return;
+    }
+    /* The total is not typed: it follows the male and female counts. */
+    if (key === "childrenSurvivingMale" || key === "childrenSurvivingFemale") {
+      p.childrenSurviving = childTotal(p, "childrenSurviving");
+    }
+    if (key === "childrenEverBornMale" || key === "childrenEverBornFemale") {
+      p.childrenEverBorn = childTotal(p, "childrenEverBorn");
+    }
+    if (key === "childrenLastYearMale" || key === "childrenLastYearFemale") {
+      p.childrenLastYear = childTotal(p, "childrenLastYear");
     }
     if (key === "covidVaccinated" || key === "hasAadhaar" || key === "hasVoterId" || key === "hasPassport") {
       /* A "No" hides the follow-up fields and drops their answers. */
