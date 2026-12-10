@@ -19,7 +19,7 @@
       id: "p" + Date.now().toString(36) + (++uid),
       name: "", relation: relation || "", sex: "",
       dob: "", dobY: "", dobM: "", dobD: "", age: "",
-      marital: "", ageAtMarriage: "", spouseName: "",
+      marital: "", ageAtMarriage: "", spouseName: "", spouseMemberId: "",
       nationality: "", nationalityOther: "", religion: "", religionOther: "",
       casteCategory: "", caste: "",
       fatherMemberId: "", fatherFromFamily: false, fatherName: "", fatherDob: "",
@@ -348,6 +348,26 @@
       "</div></div>";
   }
 
+  /* Q7: pick the husband or wife from this family (the name is copied), or
+     write the name by hand. Works like the Q11 / Q12 parent picker. */
+  function spouseGroup(p) {
+    const want = p.sex === "Male" ? "Female" : p.sex === "Female" ? "Male" : "";
+    let opts = '<option value="">— Not in this family / write below —</option>';
+    state.persons.forEach((m) => {
+      if (m.id === p.id) return;
+      if (want && m.sex && m.sex !== want) return;
+      opts += '<option value="' + esc(m.id) + '"' + (p.spouseMemberId === m.id ? " selected" : "") + ">" +
+        esc(m.name || "Unnamed person") + (m.relation ? " (" + esc(m.relation) + ")" : "") + "</option>";
+    });
+    return '<div class="qgroup" data-show="everMarried"><h4>Q7 · Spouse name <small>पति/पत्नी का नाम</small></h4>' +
+      '<div class="grid">' +
+      '<label class="field"><span class="lab">Is the spouse listed in this family? ' +
+        '<small>Select the husband or wife to copy the name. You can still edit it.</small></span>' +
+        '<select data-key="spouseMemberId">' + opts + "</select></label>" +
+      txt("Spouse name (Q7)", "पति/पत्नी का नाम", "spouseName", p) +
+      "</div></div>";
+  }
+
   /* ---------- person form ---------- */
   /* Q37–39 are asked as yes / no first; the number is asked only when the
      answer is yes. Q36 (mobile) has no such gate in the schedule. */
@@ -384,7 +404,7 @@
       '<span class="inline-note" data-agehint></span>'));
     s.push(sel("Current marital status (Q5)", "वर्तमान वैवाहिक स्थिति", "marital", p, C.MARITAL));
     s.push(txt("Age at marriage (Q6)", "विवाह के समय आयु", "ageAtMarriage", p, { type: "number", max: 130, show: "everMarried" }));
-    s.push(txt("Spouse name (Q7)", "पति/पत्नी का नाम", "spouseName", p, { show: "everMarried" }));
+    s.push(spouseGroup(p));
     s.push("</div></section>");
 
     s.push('<section class="section"><h3>Identity &amp; background · Q8–12</h3><div class="grid">');
@@ -714,6 +734,7 @@
   function clearInvalidParentLinks(persons) {
     const list = persons || state.persons;
     list.forEach((p) => {
+      if (p.spouseMemberId && !list.some((x) => x.id === p.spouseMemberId)) p.spouseMemberId = "";
       ["father", "mother"].forEach((k) => {
         const m = list.find((x) => x.id === p[k + "MemberId"]);
         if (m && m.sex !== (k === "father" ? "Male" : "Female")) {
@@ -817,7 +838,7 @@
 
   /* ---------- inputs ---------- */
   function refreshFamilyLabels(card, p) {
-    ["fatherMemberId", "motherMemberId"].forEach((key) => {
+    ["fatherMemberId", "motherMemberId", "spouseMemberId"].forEach((key) => {
       const selEl = card.querySelector('[data-key="' + key + '"]');
       if (!selEl) return;
       const cur = selEl.value;
@@ -867,6 +888,14 @@
     if (el.type === "checkbox" || el.type === "radio") {
       const label = el.closest("label");
       if (label) label.classList.toggle("on", el.checked);
+    }
+    if (key === "spouseMemberId") {
+      const m = state.persons.find((x) => x.id === el.value);
+      if (m) p.spouseName = m.name || "";
+      renderPerson();
+      save();
+      markSheetStale();
+      return;
     }
     if (key === "fatherMemberId" || key === "motherMemberId") {
       const k = key === "fatherMemberId" ? "father" : "mother";
