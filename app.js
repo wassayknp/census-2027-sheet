@@ -289,7 +289,7 @@
      date, a month and year, or the year alone can be given — no spinner arrows. */
   function dobFields(p) {
     return '<div class="field dob-single">' +
-      '<span class="lab">Date of birth (Q4) <small>जन्म तिथि — DD / MM / YYYY</small></span>' +
+      '<span class="lab">Date of birth (Q4a) <small>जन्म तिथि — DD / MM / YYYY</small></span>' +
       '<div class="dob-inline">' +
         '<label class="dob-part"><span class="dob-tag">Day</span>' +
           '<select data-key="dobD">' + dayOptions(p.dobD, p.dobM, p.dobY) + '</select></label>' +
@@ -336,11 +336,11 @@
         ? '<p class="family-badge">✓ From this family — details copied from ' + esc(p[k + "Name"] || "the member") + ". You can still edit them.</p>"
         : "") +
       '<div class="grid">' +
-        txt(label + " — name (Q" + n + ")", "नाम", k + "Name", p) +
-        txt("Date of birth (Q" + n + ")", "जन्म तिथि", k + "Dob", p, { placeholder: "1962 or 05/1962" }) +
-        sel("State / UT of birth (Q" + n + ")", "जन्म राज्य", k + "BirthState", p, C.STATES) +
-        txt("District of birth (Q" + n + ")", "जन्म ज़िला", k + "BirthDistrict", p) +
-        txt("Town / village of birth (Q" + n + ")", "जन्म गाँव / नगर", k + "BirthTown", p) +
+        txt(label + " — name (Q" + n + "a)", "नाम", k + "Name", p) +
+        txt("Date of birth (Q" + n + "b)", "जन्म तिथि", k + "Dob", p, { placeholder: "1962 or 05/1962" }) +
+        sel("State / UT of birth (Q" + n + "c)", "जन्म राज्य", k + "BirthState", p, C.STATES) +
+        txt("District of birth (Q" + n + "d)", "जन्म ज़िला", k + "BirthDistrict", p) +
+        txt("Town / village of birth (Q" + n + "e)", "जन्म गाँव / नगर", k + "BirthTown", p) +
       "</div></div>";
   }
 
@@ -361,9 +361,9 @@
         : { placeholder: "Number", hint: "" };
     const gate = ID_GATES[kind];
     const ask = gate
-      ? radios(q.label + " available? (Q" + q.n + ")", "उपलब्ध है?", gate, p, C.YES_NO)
+      ? radios(q.label + " available? (Q" + q.n + "a)", "उपलब्ध है?", gate, p, C.YES_NO)
       : "";
-    return ask + txt(q.label + " (Q" + q.n + ")", "यदि उपलब्ध हो", kind + "No", p,
+    return ask + txt(q.label + " (Q" + q.n + (gate ? "b" : "") + ")", "यदि उपलब्ध हो", kind + "No", p,
       gate ? Object.assign({}, spec, { show: gate }) : spec);
   }
 
@@ -376,7 +376,7 @@
     s.push(radios("Sex (Q3)", "लिंग", "sex", p, C.SEX));
     s.push(group("Q4 · Date of birth and age", "जन्म तिथि और आयु",
       dobFields(p) +
-      txt("Age in completed years (Q4)", "पूर्ण वर्षों में आयु", "age", p, { type: "number", max: 130, hint: "Filled from the date of birth — you can correct it." }) +
+      txt("Age in completed years (Q4b)", "पूर्ण वर्षों में आयु", "age", p, { type: "number", max: 130, hint: "Filled from the date of birth — you can correct it." }) +
       '<span class="inline-note" data-agehint></span>'));
     s.push(sel("Current marital status (Q5)", "वर्तमान वैवाहिक स्थिति", "marital", p, C.MARITAL));
     s.push(txt("Age at marriage (Q6)", "विवाह के समय आयु", "ageAtMarriage", p, { type: "number", max: 130, show: "everMarried" }));
@@ -384,34 +384,34 @@
     s.push("</div></section>");
 
     s.push('<section class="section"><h3>Identity &amp; background · Q8–12</h3><div class="grid">');
-    s.push(sel("Nationality as declared (Q8)", "घोषित राष्ट्रीयता", "nationality", p, C.NATIONALITY));
-    s.push(txt("Other country (Q8)", "अन्य देश", "nationalityOther", p, { show: "nationalityOther" }));
-    s.push(sel("Religion (Q9)", "धर्म", "religion", p, C.RELIGION));
-    s.push(txt("Other religion, please write (Q9)", "अन्य धर्म", "religionOther", p, { show: "religionOther" }));
-    s.push(sel("SC / ST / Caste (Q10)", "अ.जा. / अ.ज.जा. / जाति", "casteCategory", p, C.CASTE_CATEGORY));
-    s.push(txt("Caste / community name (Q10)", "जाति / समुदाय का नाम", "caste", p, { show: "casteName", placeholder: "As written in your documents" }));
+    s.push(sel("Nationality as declared (Q8a)", "घोषित राष्ट्रीयता", "nationality", p, C.NATIONALITY));
+    s.push(txt("Other country (Q8b)", "अन्य देश", "nationalityOther", p, { show: "nationalityOther" }));
+    s.push(sel("Religion (Q9a)", "धर्म", "religion", p, C.RELIGION));
+    s.push(txt("Other religion, please write (Q9b)", "अन्य धर्म", "religionOther", p, { show: "religionOther" }));
+    s.push(sel("SC / ST / Caste (Q10a)", "अ.जा. / अ.ज.जा. / जाति", "casteCategory", p, C.CASTE_CATEGORY));
+    s.push(txt("Caste / community name (Q10b)", "जाति / समुदाय का नाम", "caste", p, { show: "casteName", placeholder: "As written in your documents" }));
     s.push(parentGroup(p, "father"));
     s.push(parentGroup(p, "mother"));
     s.push("</div></section>");
 
     s.push('<section class="section"><h3>Disability &amp; languages · Q13–14</h3><div class="grid">');
     s.push(group("Q13 · Disability", "निःशक्तता",
-      radios("Does the person have any disability? (Q13)", "क्या किसी प्रकार की निःशक्तता है?", "hasDisability", p, C.YES_NO) +
-      checks("Type of disability — tick all that apply (Q13)", "निःशक्तता का प्रकार", "disabilities", p, C.DISABILITIES, { show: "disabilityYes" }) +
-      txt("Any other disability (Q13)", "अन्य निःशक्तता", "disabilityOther", p, { show: "disabilityOther" })));
-    s.push(sel("Mother tongue (Q14)", "मातृभाषा", "motherTongue", p, C.LANGUAGES));
-    s.push(txt("Other mother tongue (Q14)", "अन्य मातृभाषा", "motherTongueOther", p, { show: "langOther" }));
-    s.push(checks("Other languages known (Q14)", "अन्य भाषाएँ", "otherLanguages", p, C.LANGUAGES));
+      radios("Does the person have any disability? (Q13a)", "क्या किसी प्रकार की निःशक्तता है?", "hasDisability", p, C.YES_NO) +
+      checks("Type of disability — tick all that apply (Q13b)", "निःशक्तता का प्रकार", "disabilities", p, C.DISABILITIES, { show: "disabilityYes" }) +
+      txt("Any other disability (Q13c)", "अन्य निःशक्तता", "disabilityOther", p, { show: "disabilityOther" })));
+    s.push(sel("Mother tongue (Q14a)", "मातृभाषा", "motherTongue", p, C.LANGUAGES));
+    s.push(txt("Other mother tongue (Q14b)", "अन्य मातृभाषा", "motherTongueOther", p, { show: "langOther" }));
+    s.push(checks("Other languages known (Q14c)", "अन्य भाषाएँ", "otherLanguages", p, C.LANGUAGES));
     s.push("</div></section>");
 
     s.push('<section class="section"><h3>Education · Q15–17</h3><div class="grid">');
     s.push(group("Q15 · Literacy and digital literacy status", "साक्षरता एवं डिजिटल साक्षरता",
-      radios("Literacy status (Q15)", "साक्षरता की स्थिति", "literate", p, C.LITERACY) +
-      radios("Digital literacy status (Q15)", "डिजिटल साक्षरता की स्थिति", "digitalLiteracy", p, C.DIGITAL_LITERACY)));
+      radios("Literacy status (Q15a)", "साक्षरता की स्थिति", "literate", p, C.LITERACY) +
+      radios("Digital literacy status (Q15b)", "डिजिटल साक्षरता की स्थिति", "digitalLiteracy", p, C.DIGITAL_LITERACY)));
     s.push(group("Q16–17 · Education", "शिक्षा",
       radios("Status of attendance in educational institution (Q16)", "शैक्षणिक संस्थान में शिक्षा ग्रहण की स्थिति", "attending", p, C.ATTENDING) +
-      sel("Highest educational level attained (Q17)", "प्राप्त शिक्षा का उच्चतम स्तर", "education", p, C.EDUCATION, { show: "notNeverAttended" }) +
-      sel("Stream / discipline (Q17)", "संकाय / विषय", "stream", p, C.STREAM, { show: "eduStream" }) +
+      sel("Highest educational level attained (Q17a)", "प्राप्त शिक्षा का उच्चतम स्तर", "education", p, C.EDUCATION, { show: "notNeverAttended" }) +
+      sel("Stream / discipline (Q17b)", "संकाय / विषय", "stream", p, C.STREAM, { show: "eduStream" }) +
       '<span class="inline-note" data-attendnote></span>'));
     s.push("</div></section>");
 
@@ -427,44 +427,44 @@
     s.push("</div></section>");
 
     s.push('<section class="section"><h3>Migration &amp; address · Q26–30</h3><div class="grid">');
-    s.push(sel("Birth place (Q26)", "जन्म स्थान", "birthPlaceType", p, C.BIRTH_PLACE_TYPE));
-    s.push(txt("Birth place — village / town (Q26)", "जन्म स्थान — गाँव / नगर", "birthPlaceVillage", p, { show: "bornElsewhere" }));
-    s.push(txt("Birth place — district (Q26)", "ज़िला", "birthDistrict", p, { show: "bornElsewhere" }));
-    s.push(sel("Birth place — State / UT (Q26)", "राज्य", "birthState", p, C.STATES, { show: "bornElsewhere" }));
-    s.push(sel("Place of last residence (Q27)", "पूर्व निवास स्थान", "lastResidence", p, C.LAST_RESIDENCE));
-    s.push(txt("Last residence — village / town (Q27)", "गाँव / नगर", "lastResidencePlace", p, { show: "moved" }));
-    s.push(sel("Last residence — State / UT (Q27)", "राज्य", "lastResidenceState", p, C.STATES, { show: "moved" }));
+    s.push(sel("Birth place (Q26a)", "जन्म स्थान", "birthPlaceType", p, C.BIRTH_PLACE_TYPE));
+    s.push(txt("Birth place — village / town (Q26b)", "जन्म स्थान — गाँव / नगर", "birthPlaceVillage", p, { show: "bornElsewhere" }));
+    s.push(txt("Birth place — district (Q26c)", "ज़िला", "birthDistrict", p, { show: "bornElsewhere" }));
+    s.push(sel("Birth place — State / UT (Q26d)", "राज्य", "birthState", p, C.STATES, { show: "bornElsewhere" }));
+    s.push(sel("Place of last residence (Q27a)", "पूर्व निवास स्थान", "lastResidence", p, C.LAST_RESIDENCE));
+    s.push(txt("Last residence — village / town (Q27b)", "गाँव / नगर", "lastResidencePlace", p, { show: "moved" }));
+    s.push(sel("Last residence — State / UT (Q27c)", "राज्य", "lastResidenceState", p, C.STATES, { show: "moved" }));
     s.push(sel("Reason for migration (Q28)", "स्थान परिवर्तन का कारण", "migrationReason", p, C.MIGRATION_REASON, { show: "moved" }));
     s.push(txt("Duration of stay here, in years (Q29)", "निवास की अवधि (वर्ष)", "stayYears", p, { type: "number", max: 130, show: "moved", hint: "Less than one year → 00" }));
-    s.push(area("Permanent residential address (Q30)", "स्थायी निवास पता", "permanentAddress", p, { placeholder: "House / building, street or lane, area, PIN" }));
-    s.push(txt("Address — city / town (Q30)", "नगर / गाँव", "permanentCity", p));
-    s.push(txt("Address — district (Q30)", "ज़िला", "permanentDistrict", p));
-    s.push(sel("Address — State / UT (Q30)", "राज्य / केंद्र शासित प्रदेश", "permanentState", p, C.STATES));
-    s.push(txt("Address — country (Q30)", "देश", "permanentCountry", p, { placeholder: "India" }));
+    s.push(area("Permanent residential address (Q30a)", "स्थायी निवास पता", "permanentAddress", p, { placeholder: "House / building, street or lane, area, PIN" }));
+    s.push(txt("Address — city / town (Q30b)", "नगर / गाँव", "permanentCity", p));
+    s.push(txt("Address — district (Q30c)", "ज़िला", "permanentDistrict", p));
+    s.push(sel("Address — State / UT (Q30d)", "राज्य / केंद्र शासित प्रदेश", "permanentState", p, C.STATES));
+    s.push(txt("Address — country (Q30e)", "देश", "permanentCountry", p, { placeholder: "India" }));
     s.push("</div></section>");
 
     s.push('<section class="section"><h3>Children · Q31–33 <small>(women only)</small></h3><div class="grid">');
     s.push(group("Q31 · Children surviving at present", "वर्तमान में जीवित बच्चे",
-      txt("Total (Q31)", "कुल", "childrenSurviving", p, { type: "number", max: 40, show: "womanEverMarried" }) +
-      txt("Male (Q31)", "पुरुष", "childrenSurvivingMale", p, { type: "number", max: 40, show: "womanEverMarried" }) +
-      txt("Female (Q31)", "महिला", "childrenSurvivingFemale", p, { type: "number", max: 40, show: "womanEverMarried" })));
+      txt("Total (Q31a)", "कुल", "childrenSurviving", p, { type: "number", max: 40, show: "womanEverMarried" }) +
+      txt("Male (Q31b)", "पुरुष", "childrenSurvivingMale", p, { type: "number", max: 40, show: "womanEverMarried" }) +
+      txt("Female (Q31c)", "महिला", "childrenSurvivingFemale", p, { type: "number", max: 40, show: "womanEverMarried" })));
     s.push(group("Q32 · Children ever born alive", "कभी भी जीवित पैदा हुए बच्चे",
-      txt("Total (Q32)", "कुल", "childrenEverBorn", p, { type: "number", max: 40, show: "womanEverMarried" }) +
-      txt("Male (Q32)", "पुरुष", "childrenEverBornMale", p, { type: "number", max: 40, show: "womanEverMarried" }) +
-      txt("Female (Q32)", "महिला", "childrenEverBornFemale", p, { type: "number", max: 40, show: "womanEverMarried" })));
+      txt("Total (Q32a)", "कुल", "childrenEverBorn", p, { type: "number", max: 40, show: "womanEverMarried" }) +
+      txt("Male (Q32b)", "पुरुष", "childrenEverBornMale", p, { type: "number", max: 40, show: "womanEverMarried" }) +
+      txt("Female (Q32c)", "महिला", "childrenEverBornFemale", p, { type: "number", max: 40, show: "womanEverMarried" })));
     s.push(group("Q33 · Children born alive in the last one year", "पिछले एक वर्ष में जीवित जन्म",
-      txt("Total (Q33)", "कुल", "childrenLastYear", p, { type: "number", max: 10, show: "womanNowMarried" }) +
-      txt("Male (Q33)", "पुरुष", "childrenLastYearMale", p, { type: "number", max: 10, show: "womanNowMarried" }) +
-      txt("Female (Q33)", "महिला", "childrenLastYearFemale", p, { type: "number", max: 10, show: "womanNowMarried" })));
+      txt("Total (Q33a)", "कुल", "childrenLastYear", p, { type: "number", max: 10, show: "womanNowMarried" }) +
+      txt("Male (Q33b)", "पुरुष", "childrenLastYearMale", p, { type: "number", max: 10, show: "womanNowMarried" }) +
+      txt("Female (Q33c)", "महिला", "childrenLastYearFemale", p, { type: "number", max: 10, show: "womanNowMarried" })));
     s.push('<span class="inline-note" data-childwarn></span>');
     s.push("</div></section>");
 
     s.push('<section class="section"><h3>Other particulars · Q34–40</h3><div class="grid">');
     s.push(group("Q34 · Place of Covid-19 vaccination", "कोविड-19 टीकाकरण का स्थान",
-      radios("Was the person vaccinated for Covid-19? (Q34)", "क्या टीकाकरण हुआ?", "covidVaccinated", p, C.YES_NO) +
-      radios("Where was the vaccination given? (Q34)", "टीकाकरण का स्थान", "covidLocation", p, C.COVID_LOCATION, { show: "covidYes" }) +
-      sel("State / UT (Q34)", "राज्य / केंद्र शासित प्रदेश", "covidState", p, C.STATES, { show: "covidInIndia" }) +
-      txt("District (Q34)", "ज़िला", "covidDistrict", p, { show: "covidInIndia" })));
+      radios("Was the person vaccinated for Covid-19? (Q34a)", "क्या टीकाकरण हुआ?", "covidVaccinated", p, C.YES_NO) +
+      radios("Where was the vaccination given? (Q34b)", "टीकाकरण का स्थान", "covidLocation", p, C.COVID_LOCATION, { show: "covidYes" }) +
+      sel("State / UT (Q34c)", "राज्य / केंद्र शासित प्रदेश", "covidState", p, C.STATES, { show: "covidInIndia" }) +
+      txt("District (Q34d)", "ज़िला", "covidDistrict", p, { show: "covidInIndia" })));
     s.push(txt("Total number of bank accounts (Q35)", "बैंक खातों की संख्या", "bankAccounts", p, { type: "number", max: 30, placeholder: "0 if none" }));
     s.push(idBlock(p, "mobile"));
     s.push(idBlock(p, "aadhaar"));
